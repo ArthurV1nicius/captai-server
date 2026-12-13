@@ -245,12 +245,12 @@ func (u *UI) newRow(name string) *devRow {
 	liveBtn.Importance = widget.HighImportance
 	r.createBtn = widget.NewButtonWithIcon("Criar no OBS", theme.ContentAddIcon(), func() {
 		go func() {
-			err := u.app.obs.EnsureSource(name)
+			src, err := u.app.obs.EnsureSource(name)
 			fyne.Do(func() {
 				if err != nil {
 					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
 				} else {
-					dialog.ShowInformation("OBS", fmt.Sprintf("Fonte \"%s\" pronta no OBS.", InputName(name)), u.w)
+					dialog.ShowInformation("OBS", fmt.Sprintf("Fonte \"%s\" pronta no OBS, lendo \"%s\".", src, name), u.w)
 				}
 			})
 		}()

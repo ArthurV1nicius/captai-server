@@ -140,7 +140,7 @@ func (o *OBSManager) inputSettings(name string) map[string]any {
 // Ensure cria (ou corrige) a fonte do aparelho no OBS, em segundo plano.
 func (o *OBSManager) Ensure(name string) {
 	go func() {
-		if err := o.EnsureSource(name); err != nil {
+		if _, err := o.EnsureSource(name); err != nil {
 			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", name, err))
 		}
 	}()
@@ -149,34 +149,49 @@ func (o *OBSManager) Ensure(name string) {
 // EnsureAll cria as fontes de todos os aparelhos conectados.
 func (o *OBSManager) EnsureAll() {
 	for _, s := range o.app.hub.Snapshot() {
-		if err := o.EnsureSource(s.Name); err != nil {
+		if _, err := o.EnsureSource(s.Name); err != nil {
 			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", s.Name, err))
 		}
 	}
 }
 
-// EnsureSource cria a Fonte de mídia no OBS. Se já existir, só corrige as
-// configurações, sem duplicar.
-func (o *OBSManager) EnsureSource(name string) error {
+// EnsureSource cria a Fonte de mídia no OBS e devolve o nome dela. Se já
+// existir uma fonte lendo o aparelho (com o nome padrão ou criada à mão com
+// outro nome), só corrige as configurações, sem duplicar.
+func (o *OBSManager) EnsureSource(name string) (string, error) {
 	o.ensure.Lock()
 	defer o.ensure.Unlock()
 	c := o.get()
 	if c == nil {
-		return errors.New("o OBS não está conectado")
+		return "", errors.New("o OBS não está conectado")
 	}
 	in := InputName(name)
 	settings := o.inputSettings(name)
-	err := c.Request("GetInputSettings", map[string]any{"inputName": in}, nil)
-	if err == nil {
-		if err := c.Request("SetInputSettings", map[string]any{"inputName": in, "inputSettings": settings, "overlay": true}, nil); err != nil {
-			return err
+
+	existing, err := o.inputsFor(c, name)
+	if err != nil {
+		return "", err
+	}
+	if err := c.Request("GetInputSettings", map[string]any{"inputName": in}, nil); err == nil {
+		existing = append([]string{in}, existing...)
+	} else if !obsws.IsNotFound(err) {
+		return "", err
+	}
+	if len(existing) > 0 {
+		seen := map[string]bool{}
+		for _, e := range existing {
+			if seen[e] {
+				continue
+			}
+			seen[e] = true
+			if err := c.Request("SetInputSettings", map[string]any{"inputName": e, "inputSettings": settings, "overlay": true}, nil); err != nil {
+				return "", err
+			}
+			o.app.logf("OBS: a fonte %q já lê %q; configurações conferidas, nada duplicado", e, name)
 		}
-		o.app.logf("OBS: fonte %q já existia, configurações conferidas", in)
-		return nil
+		return existing[0], nil
 	}
-	if !obsws.IsNotFound(err) {
-		return err
-	}
+
 	scene := o.app.Config().Scene
 	if scene == "" {
 		var r struct {
@@ -184,7 +199,7 @@ func (o *OBSManager) EnsureSource(name string) error {
 			CurrentProgramSceneName string `json:"currentProgramSceneName"`
 		}
 		if err := c.Request("GetCurrentProgramScene", nil, &r); err != nil {
-			return err
+			return "", err
 		}
 		scene = r.SceneName
 		if scene == "" {
@@ -199,10 +214,10 @@ func (o *OBSManager) EnsureSource(name string) error {
 		"sceneItemEnabled": true,
 	}, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	o.app.logf("OBS: fonte %q criada na cena %q", in, scene)
-	return nil
+	return in, nil
 }
 
 // Scenes devolve os nomes das cenas do OBS (vazio se não conectado).
@@ -239,23 +254,17 @@ func matchesStream(input, name string) bool {
 	return i >= 0 && p[i+1:] == name
 }
 
-// RestartFor reinicia no OBS todas as Fontes de mídia que leem o aparelho,
-// para esvaziar o buffer interno delas. Devolve quantas foram reiniciadas.
-func (o *OBSManager) RestartFor(name string) (int, error) {
-	c := o.get()
-	if c == nil {
-		return 0, errors.New("o OBS não está conectado")
-	}
+// inputsFor devolve as Fontes de mídia do OBS que leem o aparelho.
+func (o *OBSManager) inputsFor(c *obsws.Client, name string) ([]string, error) {
 	var list struct {
 		Inputs []struct {
 			InputName string `json:"inputName"`
 		} `json:"inputs"`
 	}
 	if err := c.Request("GetInputList", map[string]any{"inputKind": "ffmpeg_source"}, &list); err != nil {
-		return 0, err
+		return nil, err
 	}
-	n := 0
-	var firstErr error
+	var out []string
 	for _, in := range list.Inputs {
 		var st struct {
 			InputSettings struct {
@@ -269,11 +278,29 @@ func (o *OBSManager) RestartFor(name string) (int, error) {
 		if st.InputSettings.IsLocalFile != nil && *st.InputSettings.IsLocalFile {
 			continue
 		}
-		if !matchesStream(st.InputSettings.Input, name) {
-			continue
+		if matchesStream(st.InputSettings.Input, name) {
+			out = append(out, in.InputName)
 		}
+	}
+	return out, nil
+}
+
+// RestartFor reinicia no OBS todas as Fontes de mídia que leem o aparelho,
+// para esvaziar o buffer interno delas. Devolve quantas foram reiniciadas.
+func (o *OBSManager) RestartFor(name string) (int, error) {
+	c := o.get()
+	if c == nil {
+		return 0, errors.New("o OBS não está conectado")
+	}
+	inputs, err := o.inputsFor(c, name)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var firstErr error
+	for _, in := range inputs {
 		err := c.Request("TriggerMediaInputAction", map[string]any{
-			"inputName":   in.InputName,
+			"inputName":   in,
 			"mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART",
 		}, nil)
 		if err != nil {
