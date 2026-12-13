@@ -607,27 +607,36 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 	label := widget.NewLabel(text)
 	label.Wrapping = fyne.TextWrapWord
 	content := container.NewVBox(label, opts.box)
-	d := dialog.NewCustomConfirm(title, "Criar", cancel, content, func(ok bool) {
-		if !ok {
-			return
-		}
+	// Botões próprios: o diálogo só fecha quando a fonte foi criada (ou em
+	// Cancelar). Com erro (ex.: nenhuma cena escolhida) ele continua aberto.
+	d := dialog.NewCustomWithoutButtons(title, content, u.w)
+	cancelBtn := widget.NewButtonWithIcon(cancel, theme.CancelIcon(), func() { d.Hide() })
+	createBtn := widget.NewButtonWithIcon("Criar", theme.ConfirmIcon(), nil)
+	createBtn.Importance = widget.HighImportance
+	createBtn.OnTapped = func() {
 		scene, muted, err := opts.values()
 		if err != nil {
 			dialog.ShowError(err, u.w)
 			return
 		}
 		u.rememberChoice(scene, muted)
+		createBtn.Disable()
+		cancelBtn.Disable()
 		go func() {
 			src, created, err := u.app.obs.CreateSource(name, scene, muted)
 			fyne.Do(func() {
+				createBtn.Enable()
+				cancelBtn.Enable()
 				if err != nil {
 					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
 					return
 				}
+				d.Hide()
 				u.showCreated(src, scene, muted, created)
 			})
 		}()
-	}, u.w)
+	}
+	d.SetButtons([]fyne.CanvasObject{cancelBtn, createBtn})
 	d.Resize(fyne.NewSize(480, 0))
 	u.followScenes(opts.picker, d)
 	d.Show()
