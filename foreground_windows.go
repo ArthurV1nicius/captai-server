@@ -77,3 +77,23 @@ func bringToFront(w fyne.Window) {
 		procSetForegroundWindow.Call(hwnd)
 	})
 }
+
+// isForeground diz se a janela é a que está em primeiro plano (a janela
+// ativa, não minimizada). Deve rodar na thread da janela (dentro de fyne.Do).
+func isForeground(w fyne.Window) bool {
+	nw, ok := w.(driver.NativeWindow)
+	if !ok {
+		return false
+	}
+	front := false
+	nw.RunNative(func(ctx any) {
+		c, ok := ctx.(driver.WindowsWindowContext)
+		if !ok || c.HWND == 0 {
+			return
+		}
+		fg, _, _ := procGetForegroundWindow.Call()
+		iconic, _, _ := procIsIconic.Call(c.HWND)
+		front = fg == c.HWND && iconic == 0
+	})
+	return front
+}

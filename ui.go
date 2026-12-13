@@ -506,11 +506,14 @@ func (u *UI) openCreate(name string, auto bool) {
 		return
 	}
 	u.asking[name] = true
-	if auto {
+	// Programa minimizado ou atrás de outra janela: janelinha própria no
+	// centro da tela. Programa em primeiro plano: dentro da janela dele,
+	// com o fundo escurecido.
+	if auto && !isForeground(u.w) {
 		u.showCreateWindow(name)
 		return
 	}
-	d := u.showCreateDialog(name, false)
+	d := u.showCreateDialog(name, auto)
 	d.SetOnClosed(func() { delete(u.asking, name) })
 }
 
