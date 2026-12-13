@@ -418,7 +418,7 @@ func (u *UI) showSettings() {
 	autoCreate := widget.NewCheck("Criar a fonte no OBS sozinho quando um aparelho conectar", nil)
 	autoCreate.SetChecked(cfg.AutoCreate)
 	scenes := u.app.obs.Scenes()
-	scene := widget.NewSelectEntry(scenes)
+	scene := newScenePicker(u.app.obs.Scenes)
 	scene.SetPlaceHolder("(cena atual)")
 	scene.SetText(cfg.Scene)
 
