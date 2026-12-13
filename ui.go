@@ -46,6 +46,8 @@ type UI struct {
 	obsLabel    *widget.Label
 	obsHint     *widget.Label
 	obsWasOn    bool
+	wsSteps     fyne.CanvasObject // passo a passo do WebSocket (OBS desconectado)
+	wsOK        fyne.CanvasObject // linha "WebSocket ligado" (OBS conectado)
 	warnLabel   *widget.Label
 	warnBox     *fyne.Container
 	warnUntil   time.Time
@@ -102,11 +104,31 @@ func newUI(a *App, fa fyne.App) *UI {
 			"Clique em **Permitir** (rede privada). Sem isso o aparelho não consegue se conectar.")
 	firewall.Wrapping = fyne.TextWrapWord
 
+	ws := widget.NewRichTextFromMarkdown(
+		"Serve para o programa **criar a fonte sozinho**, mostrar **qual fonte lê cada aparelho** e, no " +
+			"**Ir para o ao vivo**, esvaziar também o buffer do OBS. Sem ele, todo o resto funciona.\n\n" +
+			"1. No OBS: **Ferramentas → Configurações do servidor WebSocket**.\n" +
+			"2. Marque **Ativar servidor WebSocket**.\n" +
+			"3. Deixe a **porta** e a **senha** como estão: o programa lê as duas sozinho (o OBS precisa estar neste PC).\n" +
+			"4. Clique em **OK**. Em poucos segundos a barra de baixo mostra **OBS: conectado**.")
+	ws.Wrapping = fyne.TextWrapWord
+	u.wsSteps = ws
+	wsLabel := widget.NewLabel("WebSocket ligado: o programa está conectado ao OBS.")
+	wsLabel.Importance = widget.SuccessImportance
+	wsLabel.Wrapping = fyne.TextWrapWord
+	wsOK := container.NewBorder(nil, nil, widget.NewIcon(theme.ConfirmIcon()), nil, wsLabel)
+	u.wsOK = wsOK
+	wsOK.Hide()
+
 	tutorial := container.NewVBox(
 		title, u.addrBox,
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle("Como criar a fonte no OBS (uma vez por aparelho)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		u.stepsBox,
+		widget.NewSeparator(),
+		widget.NewLabelWithStyle("Como ligar o WebSocket do OBS (opcional)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		u.wsSteps,
+		u.wsOK,
 		widget.NewSeparator(),
 		firewall,
 	)
@@ -370,6 +392,16 @@ func (u *UI) refresh(list []rtmp.StreamInfo) {
 	}
 	u.obsLabel.Refresh()
 	u.obsHint.SetText(obs.Hint)
+	if obs.Connected != u.obsWasOn || (!obs.Connected && !u.wsSteps.Visible()) {
+		u.obsWasOn = obs.Connected
+		if obs.Connected {
+			u.wsSteps.Hide()
+			u.wsOK.Show()
+		} else {
+			u.wsOK.Hide()
+			u.wsSteps.Show()
+		}
+	}
 
 	if !u.warnUntil.IsZero() && time.Now().After(u.warnUntil) && u.app.ListenError() == "" {
 		u.warnUntil = time.Time{}
