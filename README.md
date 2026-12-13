@@ -47,7 +47,8 @@ WebSocket → Ativar servidor WebSocket**), o programa:
   **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se o áudio começa mudo, e cria a fonte `RTMP – <nome>` com as
   configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
 - pode **perguntar** se você quer criar a fonte quando um aparelho conecta (em **Configurações**, desligado
-  por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho, traz a janela para a frente
+  por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho, abre numa janelinha própria no
+  centro da tela (mesmo com o programa minimizado)
   e vem com a última cena e a última opção de áudio usadas. "Agora não" só pergunta de novo quando o
   aparelho reconectar; o botão **Criar no OBS** continua disponível;
 - reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.

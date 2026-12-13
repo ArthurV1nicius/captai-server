@@ -477,6 +477,11 @@ func (u *UI) showSettings() {
 func (u *UI) followScenes(p *scenePicker, d dialog.Dialog) {
 	stop := make(chan struct{})
 	d.SetOnClosed(func() { close(stop) })
+	u.followScenesUntil(p, stop)
+}
+
+// followScenesUntil faz o mesmo até o canal stop fechar.
+func (u *UI) followScenesUntil(p *scenePicker, stop chan struct{}) {
 	go func() {
 		t := time.NewTicker(300 * time.Millisecond)
 		defer t.Stop()
@@ -502,10 +507,86 @@ func (u *UI) openCreate(name string, auto bool) {
 	}
 	u.asking[name] = true
 	if auto {
-		bringToFront(u.w)
+		u.showCreateWindow(name)
+		return
 	}
-	d := u.showCreateDialog(name, auto)
+	d := u.showCreateDialog(name, false)
 	d.SetOnClosed(func() { delete(u.asking, name) })
+}
+
+// showCreateWindow é a pergunta "criar fonte?" quando um aparelho conecta.
+// Abre numa janela própria, no centro da tela e na frente das outras, mesmo
+// com a janela principal minimizada (que continua minimizada).
+func (u *UI) showCreateWindow(name string) {
+	w := u.fa.NewWindow("Aparelho conectado: " + name)
+	opts := u.newSourceOptions(u.app.Config())
+	label := widget.NewLabel(fmt.Sprintf("O aparelho \"%s\" conectou e nenhuma fonte do OBS lê o vídeo dele.\nCriar a fonte \"%s\"?", name, InputName(name)))
+	label.Wrapping = fyne.TextWrapWord
+
+	later := widget.NewButtonWithIcon("Agora não", theme.CancelIcon(), func() { w.Close() })
+	create := widget.NewButtonWithIcon("Criar", theme.ConfirmIcon(), nil)
+	create.Importance = widget.HighImportance
+	create.OnTapped = func() {
+		scene, muted, err := opts.values()
+		if err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		u.rememberChoice(scene, muted)
+		create.Disable()
+		later.Disable()
+		go func() {
+			src, created, err := u.app.obs.CreateSource(name, scene, muted)
+			fyne.Do(func() {
+				if err != nil {
+					create.Enable()
+					later.Enable()
+					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), w)
+					return
+				}
+				// confirmação na própria janela
+				title, body := createdInfo(src, scene, muted, created)
+				w.SetTitle(title)
+				ok := widget.NewButton("OK", func() { w.Close() })
+				ok.Importance = widget.HighImportance
+				w.SetContent(container.NewPadded(container.NewBorder(nil,
+					container.NewHBox(layout.NewSpacer(), ok), nil, nil, body)))
+				w.Resize(fyne.NewSize(480, w.Content().MinSize().Height))
+				w.Canvas().Focus(ok)
+			})
+		}()
+	}
+
+	buttons := container.NewHBox(layout.NewSpacer(), later, create)
+	w.SetContent(container.NewPadded(container.NewBorder(nil, buttons, nil, nil,
+		container.NewVBox(label, opts.box))))
+	w.Canvas().SetOnTypedKey(func(k *fyne.KeyEvent) {
+		if k.Name == fyne.KeyEscape {
+			w.Close()
+		}
+	})
+
+	stop := make(chan struct{})
+	u.followScenesUntil(opts.picker, stop)
+	w.SetOnClosed(func() {
+		close(stop)
+		delete(u.asking, name)
+	})
+	w.Resize(fyne.NewSize(480, w.Content().MinSize().Height+40))
+	w.CenterOnScreen()
+	w.Show()
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		fyne.Do(func() { bringToFront(w) })
+	}()
+}
+
+// rememberChoice guarda a cena e o áudio escolhidos para a próxima pergunta.
+func (u *UI) rememberChoice(scene string, muted bool) {
+	if cfg := u.app.Config(); cfg.Scene != scene || cfg.MuteAudio != muted {
+		cfg.Scene, cfg.MuteAudio = scene, muted
+		_ = u.app.SetConfig(cfg)
+	}
 }
 
 // showCreateDialog pergunta a cena e o áudio antes de criar a fonte no OBS.
@@ -532,11 +613,7 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 			dialog.ShowError(err, u.w)
 			return
 		}
-		// lembrar a escolha para a próxima pergunta
-		if cfg := u.app.Config(); cfg.Scene != scene || cfg.MuteAudio != muted {
-			cfg.Scene, cfg.MuteAudio = scene, muted
-			_ = u.app.SetConfig(cfg)
-		}
+		u.rememberChoice(scene, muted)
 		go func() {
 			src, created, err := u.app.obs.CreateSource(name, scene, muted)
 			fyne.Do(func() {
@@ -557,6 +634,12 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 // showCreated confirma a criação da fonte, sem o ícone de fundo do
 // dialog.ShowInformation (que parecia um aviso de erro).
 func (u *UI) showCreated(src, scene string, muted, created bool) {
+	title, body := createdInfo(src, scene, muted, created)
+	dialog.NewCustom(title, "OK", body, u.w).Show()
+}
+
+// createdInfo monta o título e o texto da confirmação de criação da fonte.
+func createdInfo(src, scene string, muted, created bool) (string, fyne.CanvasObject) {
 	title := "Fonte criada"
 	head := fmt.Sprintf("Fonte \"%s\" criada.", src)
 	var detail string
@@ -578,8 +661,7 @@ func (u *UI) showCreated(src, scene string, muted, created bool) {
 	h := widget.NewLabelWithStyle(head, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	dl := widget.NewLabel(detail)
 	dl.Importance = widget.LowImportance
-	d := dialog.NewCustom(title, "OK", container.NewVBox(h, dl), u.w)
-	d.Show()
+	return title, container.NewVBox(h, dl)
 }
 
 // sourceOptions são as escolhas para criar uma fonte no OBS (cena e áudio),
