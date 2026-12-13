@@ -557,6 +557,7 @@ func (u *UI) run() {
 		u.app.Close()
 	})
 	u.w.SetMaster()
+	u.w.CenterOnScreen()
 	u.w.ShowAndRun()
 }
 
