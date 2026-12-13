@@ -16,6 +16,7 @@ type Config struct {
 
 	AutoCreate bool   `json:"auto_create_obs_source"`
 	Scene      string `json:"obs_scene"` // vazio = cena atual
+	MuteAudio  bool   `json:"obs_mute_audio"` // fonte nova começa com o áudio mudo
 }
 
 // Default devolve as configurações padrão.

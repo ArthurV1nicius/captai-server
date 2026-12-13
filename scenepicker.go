@@ -14,12 +14,13 @@ import (
 type scenePicker struct {
 	widget.Entry
 	source  func() []string // lê as cenas atuais
+	current bool            // mostra "(cena atual)" como primeira opção
 	options []string
 	pop     *widget.PopUpMenu
 }
 
-func newScenePicker(source func() []string) *scenePicker {
-	p := &scenePicker{source: source}
+func newScenePicker(source func() []string, withCurrent bool) *scenePicker {
+	p := &scenePicker{source: source, current: withCurrent}
 	p.ExtendBaseWidget(p)
 	p.options = source()
 	btn := widget.NewButtonWithIcon("", theme.MenuDropDownIcon(), p.open)
@@ -29,8 +30,9 @@ func newScenePicker(source func() []string) *scenePicker {
 }
 
 func (p *scenePicker) menu() *fyne.Menu {
-	items := []*fyne.MenuItem{
-		fyne.NewMenuItem("(cena atual)", func() { p.SetText("") }),
+	var items []*fyne.MenuItem
+	if p.current {
+		items = append(items, fyne.NewMenuItem("(cena atual)", func() { p.SetText("") }))
 	}
 	for _, s := range p.options {
 		s := s

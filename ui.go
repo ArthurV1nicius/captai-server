@@ -227,16 +227,7 @@ func (u *UI) newRow(name string) *devRow {
 	})
 	liveBtn.Importance = widget.HighImportance
 	r.createBtn = widget.NewButtonWithIcon("Criar no OBS", theme.ContentAddIcon(), func() {
-		go func() {
-			src, err := u.app.obs.EnsureSource(name)
-			fyne.Do(func() {
-				if err != nil {
-					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
-				} else {
-					dialog.ShowInformation("OBS", fmt.Sprintf("Fonte \"%s\" pronta no OBS, lendo \"%s\".", src, name), u.w)
-				}
-			})
-		}()
+		u.showCreateDialog(name)
 	})
 	if !u.showCreate(name) {
 		r.createBtn.Hide()
@@ -417,10 +408,11 @@ func (u *UI) showSettings() {
 
 	autoCreate := widget.NewCheck("Criar a fonte no OBS sozinho quando um aparelho conectar", nil)
 	autoCreate.SetChecked(cfg.AutoCreate)
-	scenes := u.app.obs.Scenes()
-	scene := newScenePicker(u.app.obs.Scenes)
+	scene := newScenePicker(u.app.obs.Scenes, true)
 	scene.SetPlaceHolder("(cena atual)")
 	scene.SetText(cfg.Scene)
+	mute := widget.NewCheck("Começar com o áudio mudo", nil)
+	mute.SetChecked(cfg.MuteAudio)
 
 	items := []*widget.FormItem{
 		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
@@ -428,6 +420,7 @@ func (u *UI) showSettings() {
 		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
 		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado."},
 		{Text: "Cena", Widget: scene, HintText: "Em branco = cena que está no ar no momento."},
+		{Text: "Áudio", Widget: mute, HintText: "Vale para as fontes novas; o áudio do drone costuma ser só ruído."},
 	}
 	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
 		if !ok {
@@ -441,20 +434,25 @@ func (u *UI) showSettings() {
 		}
 		nc.AutoCreate = autoCreate.Checked
 		nc.Scene = strings.TrimSpace(scene.Text)
+		nc.MuteAudio = mute.Checked
 		if err := u.app.SetConfig(nc); err != nil {
 			dialog.ShowError(err, u.w)
 		}
 		u.refreshTutorial(true)
 	}, u.w)
-	d.Resize(fyne.NewSize(620, 420))
+	d.Resize(fyne.NewSize(620, 470))
+	u.followScenes(scene, d)
+	d.Show()
+}
 
-	// Enquanto a janela estiver aberta, acompanhar cenas novas, apagadas ou renomeadas no OBS.
+// followScenes mantém a lista de cenas do seletor em dia com o OBS enquanto
+// o diálogo estiver aberto (cenas criadas, apagadas ou renomeadas).
+func (u *UI) followScenes(p *scenePicker, d dialog.Dialog) {
 	stop := make(chan struct{})
 	d.SetOnClosed(func() { close(stop) })
 	go func() {
-		t := time.NewTicker(500 * time.Millisecond)
+		t := time.NewTicker(300 * time.Millisecond)
 		defer t.Stop()
-		last := strings.Join(scenes, "\x00")
 		for {
 			select {
 			case <-stop:
@@ -462,12 +460,79 @@ func (u *UI) showSettings() {
 			case <-t.C:
 			}
 			cur := u.app.obs.Scenes()
-			if k := strings.Join(cur, "\x00"); k != last {
-				last = k
-				fyne.Do(func() { scene.SetOptions(cur) })
-			}
+			fyne.Do(func() { p.SetOptions(cur) })
 		}
 	}()
+}
+
+// showCreateDialog pergunta a cena e o áudio antes de criar a fonte no OBS.
+func (u *UI) showCreateDialog(name string) {
+	cfg := u.app.Config()
+	const optCurrent, optChoose = "Na cena atual", "Escolher a cena"
+
+	picker := newScenePicker(u.app.obs.Scenes, false)
+	picker.SetPlaceHolder("Escolha uma cena")
+	where := widget.NewRadioGroup([]string{optCurrent, optChoose}, func(v string) {
+		if v == optChoose {
+			picker.Show()
+		} else {
+			picker.Hide()
+		}
+	})
+	where.Horizontal = true
+	where.Required = true
+	if cfg.Scene != "" {
+		picker.SetText(cfg.Scene)
+		where.SetSelected(optChoose)
+	} else {
+		where.SetSelected(optCurrent)
+	}
+
+	mute := widget.NewCheck("Começar com o áudio mudo", nil)
+	mute.SetChecked(cfg.MuteAudio)
+
+	content := container.NewVBox(
+		widget.NewLabel(fmt.Sprintf("A fonte \"%s\" vai ler o aparelho \"%s\".", InputName(name), name)),
+		widget.NewLabelWithStyle("Cena", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		where,
+		picker,
+		widget.NewLabelWithStyle("Áudio", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		mute,
+	)
+	d := dialog.NewCustomConfirm("Criar fonte no OBS", "Criar", "Cancelar", content, func(ok bool) {
+		if !ok {
+			return
+		}
+		scene := ""
+		if where.Selected == optChoose {
+			scene = strings.TrimSpace(picker.Text)
+			if scene == "" {
+				dialog.ShowError(fmt.Errorf("escolha uma cena na lista (ou marque \"%s\")", optCurrent), u.w)
+				return
+			}
+		}
+		muted := mute.Checked
+		go func() {
+			src, err := u.app.obs.CreateSource(name, scene, muted)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
+					return
+				}
+				local := "na cena que está no ar"
+				if scene != "" {
+					local = fmt.Sprintf("na cena \"%s\"", scene)
+				}
+				msg := fmt.Sprintf("Fonte \"%s\" pronta no OBS %s, lendo \"%s\".", src, local, name)
+				if muted {
+					msg += " Áudio mudo."
+				}
+				dialog.ShowInformation("OBS", msg, u.w)
+			})
+		}()
+	}, u.w)
+	d.Resize(fyne.NewSize(480, 0))
+	u.followScenes(picker, d)
 	d.Show()
 }
 

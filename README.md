@@ -43,7 +43,8 @@ WebSocket → Ativar servidor WebSocket**), o programa:
 
 - mostra **OBS: conectado** na barra de baixo;
 - mostra em cada aparelho qual fonte do OBS lê o vídeo dele; se nenhuma lê (por exemplo, se a fonte foi
-  apagada no OBS), aparece o botão **Criar no OBS**, que cria a fonte `RTMP – <nome>` com as
+  apagada no OBS), aparece o botão **Criar no OBS**. Ele pergunta a cena (**Na cena atual** ou
+  **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se o áudio começa mudo, e cria a fonte `RTMP – <nome>` com as
   configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
 - pode criar a fonte **sozinho** quando um aparelho conecta (em **Configurações**, desligado por padrão),
   na cena atual ou numa cena escolhida. Se você apagar a fonte no OBS, ela não é recriada até o aparelho
@@ -99,7 +100,8 @@ Ficam em **Configurações** e são lembradas na próxima vez:
 
 - **Porta** (padrão 1935);
 - **Pulo automático para o ao vivo** e o limite (desligado por padrão);
-- **Criar a fonte no OBS sozinho** e em qual cena (desligado por padrão).
+- **Criar a fonte no OBS sozinho** e em qual cena (desligado por padrão);
+- **Áudio mudo** nas fontes novas (desligado por padrão; o áudio do drone costuma ser só ruído).
 
 Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
 `~/.config/servidor-rtmp-obs/config.json` (Linux).

@@ -235,6 +235,14 @@ func (o *OBSManager) EnsureAll() {
 // existir uma fonte lendo o aparelho (com o nome padrão ou criada à mão com
 // outro nome), só corrige as configurações, sem duplicar.
 func (o *OBSManager) EnsureSource(name string) (string, error) {
+	cfg := o.app.Config()
+	return o.CreateSource(name, cfg.Scene, cfg.MuteAudio)
+}
+
+// CreateSource é o EnsureSource com cena e áudio escolhidos: scene vazio =
+// cena que está no ar; mute deixa o áudio da fonte nova mudo (uma fonte que
+// já existia não é alterada nisso).
+func (o *OBSManager) CreateSource(name, scene string, mute bool) (string, error) {
 	o.ensure.Lock()
 	defer o.ensure.Unlock()
 	defer o.kick()
@@ -269,7 +277,6 @@ func (o *OBSManager) EnsureSource(name string) (string, error) {
 		return existing[0], nil
 	}
 
-	scene := o.app.Config().Scene
 	if scene == "" {
 		var r struct {
 			SceneName               string `json:"sceneName"`
@@ -293,7 +300,13 @@ func (o *OBSManager) EnsureSource(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	o.app.logf("OBS: fonte %q criada na cena %q", in, scene)
+	if mute {
+		if err := c.Request("SetInputMute", map[string]any{"inputName": in, "inputMuted": true}, nil); err != nil {
+			o.app.logf("OBS: fonte %q criada, mas não foi possível deixar o áudio mudo: %v", in, err)
+			return in, nil
+		}
+	}
+	o.app.logf("OBS: fonte %q criada na cena %q%s", in, scene, map[bool]string{true: " com áudio mudo", false: ""}[mute])
 	return in, nil
 }
 
