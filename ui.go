@@ -35,7 +35,6 @@ type UI struct {
 	stepsBox *fyne.Container
 	devList  *fyne.Container
 	empty    fyne.CanvasObject
-	emptyURL *widget.Label
 	rows     map[string]*devRow
 	order    []string
 	ips      []string
@@ -113,11 +112,8 @@ func newUI(a *App, fa fyne.App) *UI {
 
 	// ---------- aparelhos ----------
 	u.devList = container.NewVBox()
-	u.emptyURL = widget.NewLabel("")
-	u.emptyURL.Wrapping = fyne.TextWrapWord
 	u.empty = container.NewVBox(
 		widget.NewLabelWithStyle("Nenhum aparelho conectado", fyne.TextAlignLeading, fyne.TextStyle{Italic: true}),
-		u.emptyURL,
 	)
 	devHeader := widget.NewLabelWithStyle("Aparelhos conectados", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	right := container.NewBorder(devHeader, nil, nil, nil, container.NewVScroll(u.devList))
@@ -212,12 +208,6 @@ func (u *UI) refreshTutorial(force bool) {
 	u.stepsBox.RemoveAll()
 	u.stepsBox.Add(steps)
 	u.stepsBox.Add(container.NewHBox(copyOpts))
-
-	if len(ips) > 0 {
-		u.emptyURL.SetText(fmt.Sprintf("Exemplo de endereço no aparelho: rtmp://%s:%d/live/drone", ips[0], port))
-	} else {
-		u.emptyURL.SetText(fmt.Sprintf("Exemplo de endereço no aparelho: rtmp://IP-DO-PC:%d/live/drone", port))
-	}
 }
 
 func (u *UI) newRow(name string) *devRow {
