@@ -32,6 +32,7 @@ type OBSManager struct {
 	// fontes do OBS que leem cada aparelho (nome do aparelho → nomes das fontes)
 	sources  map[string][]string
 	srcKnown bool
+	scenes   []string
 	kickCh   chan struct{}
 }
 
@@ -80,7 +81,7 @@ func (o *OBSManager) Run() {
 	lastErr := ""
 	for {
 		s := obsws.LoadSettings()
-		c, err := obsws.Dial(s.Port, s.Password, obsws.EventInputs)
+		c, err := obsws.Dial(s.Port, s.Password, obsws.EventInputs|obsws.EventScenes)
 		if err == nil {
 			o.mu.Lock()
 			o.client = c
@@ -94,7 +95,7 @@ func (o *OBSManager) Run() {
 			o.watchSources(c)
 			o.mu.Lock()
 			o.client = nil
-			o.sources, o.srcKnown = nil, false
+			o.sources, o.srcKnown, o.scenes = nil, false, nil
 			o.mu.Unlock()
 			o.app.logf("OBS: conexão com o WebSocket encerrada")
 		} else {
@@ -139,6 +140,7 @@ func (o *OBSManager) watchSources(c *obsws.Client) {
 	defer t.Stop()
 	for {
 		o.refreshSources(c)
+		o.refreshScenes(c)
 		select {
 		case <-c.Done():
 			return
@@ -295,104 +297,31 @@ func (o *OBSManager) EnsureSource(name string) (string, error) {
 	return in, nil
 }
 
-// Scenes devolve os nomes das cenas do OBS (vazio se não conectado).
-func (o *OBSManager) Scenes() []string {
-	c := o.get()
-	if c == nil {
-		return nil
-	}
+func (o *OBSManager) refreshScenes(c *obsws.Client) {
 	var r struct {
 		Scenes []struct {
-			SceneName  string `json:"sceneName"`
-			SceneIndex int    `json:"sceneIndex"`
+			SceneName string `json:"sceneName"`
 		} `json:"scenes"`
 	}
 	if err := c.Request("GetSceneList", nil, &r); err != nil {
-		return nil
+		return
 	}
 	out := make([]string, len(r.Scenes))
 	// O OBS devolve da última para a primeira.
 	for i, s := range r.Scenes {
 		out[len(r.Scenes)-1-i] = s.SceneName
 	}
-	return out
+	o.mu.Lock()
+	if o.client == c {
+		o.scenes = out
+	}
+	o.mu.Unlock()
 }
 
-// streamOf devolve o nome do aparelho lido por um endereço rtmp://.../live/<nome>.
-func streamOf(input string) string {
-	u, err := url.Parse(strings.TrimSpace(input))
-	if err != nil || !strings.HasPrefix(strings.ToLower(u.Scheme), "rtmp") {
-		return ""
-	}
-	p := strings.TrimRight(u.Path, "/")
-	i := strings.LastIndex(p, "/")
-	if i < 0 {
-		return ""
-	}
-	return p[i+1:]
-}
-
-// matchesStream diz se o endereço de uma Fonte de mídia aponta para o aparelho.
-func matchesStream(input, name string) bool {
-	return name != "" && streamOf(input) == name
-}
-
-// inputsFor devolve as Fontes de mídia do OBS que leem o aparelho.
-func (o *OBSManager) inputsFor(c *obsws.Client, name string) ([]string, error) {
-	var list struct {
-		Inputs []struct {
-			InputName string `json:"inputName"`
-		} `json:"inputs"`
-	}
-	if err := c.Request("GetInputList", map[string]any{"inputKind": "ffmpeg_source"}, &list); err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, in := range list.Inputs {
-		var st struct {
-			InputSettings struct {
-				Input       string `json:"input"`
-				IsLocalFile *bool  `json:"is_local_file"`
-			} `json:"inputSettings"`
-		}
-		if err := c.Request("GetInputSettings", map[string]any{"inputName": in.InputName}, &st); err != nil {
-			continue
-		}
-		if st.InputSettings.IsLocalFile != nil && *st.InputSettings.IsLocalFile {
-			continue
-		}
-		if matchesStream(st.InputSettings.Input, name) {
-			out = append(out, in.InputName)
-		}
-	}
-	return out, nil
-}
-
-// RestartFor reinicia no OBS todas as Fontes de mídia que leem o aparelho,
-// para esvaziar o buffer interno delas. Devolve quantas foram reiniciadas.
-func (o *OBSManager) RestartFor(name string) (int, error) {
-	c := o.get()
-	if c == nil {
-		return 0, errors.New("o OBS não está conectado")
-	}
-	inputs, err := o.inputsFor(c, name)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	var firstErr error
-	for _, in := range inputs {
-		err := c.Request("TriggerMediaInputAction", map[string]any{
-			"inputName":   in,
-			"mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART",
-		}, nil)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		n++
-	}
-	return n, firstErr
+// Scenes devolve os nomes das cenas do OBS (vazio se não conectado). A lista
+// é atualizada sozinha quando uma cena é criada, apagada ou renomeada.
+func (o *OBSManager) Scenes() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]string(nil), o.scenes...)
 }

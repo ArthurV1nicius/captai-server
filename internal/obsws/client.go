@@ -65,6 +65,7 @@ type Client struct {
 
 // Assinaturas de eventos do obs-websocket.
 const (
+	EventScenes = 1 << 2 // criação, remoção e renomeação de cenas
 	EventInputs = 1 << 3 // criação, remoção, renomeação e configurações de fontes
 )
 

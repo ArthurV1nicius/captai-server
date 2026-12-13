@@ -447,6 +447,27 @@ func (u *UI) showSettings() {
 		u.refreshTutorial(true)
 	}, u.w)
 	d.Resize(fyne.NewSize(620, 420))
+
+	// Enquanto a janela estiver aberta, acompanhar cenas novas, apagadas ou renomeadas no OBS.
+	stop := make(chan struct{})
+	d.SetOnClosed(func() { close(stop) })
+	go func() {
+		t := time.NewTicker(500 * time.Millisecond)
+		defer t.Stop()
+		last := strings.Join(scenes, "\x00")
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+			}
+			cur := u.app.obs.Scenes()
+			if k := strings.Join(cur, "\x00"); k != last {
+				last = k
+				fyne.Do(func() { scene.SetOptions(cur) })
+			}
+		}
+	}()
 	d.Show()
 }
 
