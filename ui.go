@@ -1,0 +1,477 @@
+package main
+
+import (
+	"fmt"
+	"image/color"
+	"strconv"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/netinfo"
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+)
+
+var (
+	colorGreen  = color.NRGBA{R: 0x2e, G: 0xb8, B: 0x4f, A: 0xff}
+	colorYellow = color.NRGBA{R: 0xf0, G: 0xb4, B: 0x00, A: 0xff}
+	colorRed    = color.NRGBA{R: 0xe0, G: 0x3c, B: 0x31, A: 0xff}
+)
+
+// UI é a janela principal.
+type UI struct {
+	app *App
+	fa  fyne.App
+	w   fyne.Window
+
+	addrBox  *fyne.Container
+	stepsBox *fyne.Container
+	devList  *fyne.Container
+	empty    fyne.CanvasObject
+	emptyURL *widget.Label
+	rows     map[string]*devRow
+	order    []string
+	ips      []string
+	ipsAt    time.Time
+	port     int
+
+	serverLabel *widget.Label
+	obsLabel    *widget.Label
+	obsHint     *widget.Label
+	obsWasOn    bool
+	warnLabel   *widget.Label
+	warnBox     *fyne.Container
+	warnUntil   time.Time
+	warnIsPort  bool
+}
+
+type devRow struct {
+	name      string
+	box       fyne.CanvasObject
+	dot       *canvas.Circle
+	delay     *widget.Label
+	info      *widget.Label
+	createBtn *widget.Button
+}
+
+func formatSeconds(d time.Duration) string {
+	return strings.Replace(fmt.Sprintf("%.1f s", d.Seconds()), ".", ",", 1)
+}
+
+func formatElapsed(d time.Duration) string {
+	s := int(d.Seconds())
+	if s >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
+	}
+	return fmt.Sprintf("%02d:%02d", s/60, s%60)
+}
+
+func delayColor(d time.Duration) color.Color {
+	switch {
+	case d <= time.Second:
+		return colorGreen
+	case d <= 2*time.Second:
+		return colorYellow
+	}
+	return colorRed
+}
+
+func (u *UI) copy(text string) {
+	u.fa.Clipboard().SetContent(text)
+}
+
+func newUI(a *App, fa fyne.App) *UI {
+	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}}
+	u.w = fa.NewWindow("Servidor RTMP → OBS")
+	u.w.Resize(fyne.NewSize(1100, 720))
+
+	// ---------- tutorial ----------
+	u.addrBox = container.NewVBox()
+	u.stepsBox = container.NewVBox()
+	title := widget.NewLabelWithStyle("Endereço para o aparelho (drone, celular...)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	explain := widget.NewRichTextFromMarkdown(
+		"Coloque este endereço no aparelho (no app DJI: **Transmissão ao vivo → RTMP personalizado**) " +
+			"e troque `nome-do-dispositivo` por um nome seu, como `drone` ou `celular`. " +
+			"Cada aparelho precisa de um nome diferente.\n\n" +
+			"O celular ou o controle do drone precisa estar na **mesma rede Wi-Fi** que este PC.")
+	explain.Wrapping = fyne.TextWrapWord
+
+	firewall := widget.NewRichTextFromMarkdown(
+		"**Firewall:** na primeira vez que o programa abrir, o Windows pergunta se pode liberar o acesso. " +
+			"Clique em **Permitir** (rede privada). Sem isso o aparelho não consegue se conectar.")
+	firewall.Wrapping = fyne.TextWrapWord
+
+	tutorial := container.NewVBox(
+		title, u.addrBox, explain,
+		widget.NewSeparator(),
+		widget.NewLabelWithStyle("Como criar a fonte no OBS (uma vez por aparelho)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		u.stepsBox,
+		widget.NewSeparator(),
+		firewall,
+	)
+	left := container.NewVScroll(container.NewPadded(tutorial))
+
+	// ---------- aparelhos ----------
+	u.devList = container.NewVBox()
+	u.emptyURL = widget.NewLabel("")
+	u.emptyURL.Wrapping = fyne.TextWrapWord
+	u.empty = container.NewVBox(
+		widget.NewLabelWithStyle("Nenhum aparelho conectado", fyne.TextAlignLeading, fyne.TextStyle{Italic: true}),
+		u.emptyURL,
+	)
+	devHeader := widget.NewLabelWithStyle("Aparelhos conectados", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	right := container.NewBorder(devHeader, nil, nil, nil, container.NewVScroll(u.devList))
+
+	split := container.NewHSplit(left, container.NewPadded(right))
+	split.Offset = 0.45
+
+	// ---------- barra de status ----------
+	u.serverLabel = widget.NewLabel("")
+	u.obsLabel = widget.NewLabelWithStyle("OBS: desligado", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	u.obsHint = widget.NewLabel("")
+	u.obsHint.Wrapping = fyne.TextWrapWord
+	u.obsHint.Importance = widget.LowImportance
+	settingsBtn := widget.NewButtonWithIcon("Configurações", theme.SettingsIcon(), u.showSettings)
+	logBtn := widget.NewButtonWithIcon("Registro", theme.DocumentIcon(), u.showLog)
+	status := container.NewBorder(nil, nil,
+		container.NewHBox(u.serverLabel, widget.NewSeparator(), u.obsLabel),
+		container.NewHBox(logBtn, settingsBtn),
+		u.obsHint)
+
+	// ---------- aviso ----------
+	u.warnLabel = widget.NewLabel("")
+	u.warnLabel.Wrapping = fyne.TextWrapWord
+	u.warnLabel.Importance = widget.DangerImportance
+	closeWarn := widget.NewButtonWithIcon("", theme.CancelIcon(), func() { u.warnUntil = time.Time{}; u.warnBox.Hide() })
+	closeWarn.Importance = widget.LowImportance
+	u.warnBox = container.NewBorder(nil, nil, widget.NewIcon(theme.WarningIcon()), closeWarn, u.warnLabel)
+	u.warnBox.Hide()
+
+	u.w.SetContent(container.NewBorder(u.warnBox, container.NewVBox(widget.NewSeparator(), status), nil, nil, split))
+
+	a.OnWarning = func(msg string) {
+		fyne.Do(func() { u.showWarning(msg) })
+	}
+	u.refreshTutorial(true)
+	u.refresh(a.hub.Snapshot())
+	return u
+}
+
+func (u *UI) showWarning(msg string) {
+	u.warnIsPort = false
+	u.warnLabel.SetText(msg)
+	u.warnUntil = time.Now().Add(20 * time.Second)
+	u.warnBox.Show()
+}
+
+func (u *UI) refreshTutorial(force bool) {
+	port := u.app.Config().Port
+	if !force && port == u.port && time.Since(u.ipsAt) < 10*time.Second {
+		return
+	}
+	ips := netinfo.LocalIPs()
+	u.ipsAt = time.Now()
+	if !force && port == u.port && strings.Join(ips, ",") == strings.Join(u.ips, ",") {
+		return
+	}
+	u.ips, u.port = ips, port
+
+	u.addrBox.RemoveAll()
+	if len(ips) == 0 {
+		u.addrBox.Add(widget.NewLabel("Nenhuma rede encontrada. Conecte o PC ao Wi-Fi ou ao cabo de rede."))
+	}
+	for _, ip := range ips {
+		addr := fmt.Sprintf("rtmp://%s:%d/live/nome-do-dispositivo", ip, port)
+		l := widget.NewLabelWithStyle(addr, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+		l.Selectable = true
+		btn := widget.NewButtonWithIcon("Copiar", theme.ContentCopyIcon(), func() { u.copy(addr) })
+		u.addrBox.Add(container.NewBorder(nil, nil, nil, btn, l))
+	}
+	if len(ips) > 1 {
+		hint := widget.NewLabel("Há mais de uma rede: use o endereço da rede em que o aparelho está.")
+		hint.Wrapping = fyne.TextWrapWord
+		hint.Importance = widget.LowImportance
+		u.addrBox.Add(hint)
+	}
+
+	steps := widget.NewRichTextFromMarkdown(fmt.Sprintf(
+		"1. No OBS: **Fontes → + → Fonte de mídia** e dê um nome.\n"+
+			"2. **Desmarque \"Arquivo local\".**\n"+
+			"3. **Entrada:** `rtmp://127.0.0.1:%d/live/<nome>` (o mesmo nome usado no aparelho)\n"+
+			"4. **Tamanho do buffer de rede (MB):** `0`\n"+
+			"5. **Atraso de reconexão:** `1` s\n"+
+			"6. **Usar decodificação por hardware quando disponível:** marcado\n"+
+			"7. **Opções do FFmpeg:** `fflags=nobuffer flags=low_delay`\n"+
+			"8. **Fechar arquivo quando inativo** e **Reiniciar reprodução quando a fonte ficar ativa:** desmarcados\n\n"+
+			"Dica: o botão **Copiar URL do OBS** de cada aparelho copia o endereço da Entrada já pronto. "+
+			"A fonte pode ser criada antes de o aparelho conectar: ela começa a mostrar a imagem sozinha quando ele entrar.",
+		port))
+	steps.Wrapping = fyne.TextWrapWord
+	ffopts := "fflags=nobuffer flags=low_delay"
+	copyOpts := widget.NewButtonWithIcon("Copiar opções do FFmpeg", theme.ContentCopyIcon(), func() { u.copy(ffopts) })
+	u.stepsBox.RemoveAll()
+	u.stepsBox.Add(steps)
+	u.stepsBox.Add(container.NewHBox(copyOpts))
+
+	if len(ips) > 0 {
+		u.emptyURL.SetText(fmt.Sprintf("Exemplo de endereço no aparelho: rtmp://%s:%d/live/drone", ips[0], port))
+	} else {
+		u.emptyURL.SetText(fmt.Sprintf("Exemplo de endereço no aparelho: rtmp://IP-DO-PC:%d/live/drone", port))
+	}
+}
+
+func (u *UI) newRow(name string) *devRow {
+	r := &devRow{name: name}
+	r.dot = canvas.NewCircle(colorGreen)
+	dot := container.NewGridWrap(fyne.NewSize(14, 14), r.dot)
+	r.delay = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	title := widget.NewLabelWithStyle(name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	r.info = widget.NewLabel("")
+	r.info.Wrapping = fyne.TextWrapWord
+
+	copyBtn := widget.NewButtonWithIcon("Copiar URL do OBS", theme.ContentCopyIcon(), func() {
+		u.copy(u.app.OBSURL(name))
+	})
+	liveBtn := widget.NewButtonWithIcon("Ir para o ao vivo", theme.MediaFastForwardIcon(), func() {
+		go u.app.GoLive(name)
+	})
+	liveBtn.Importance = widget.HighImportance
+	r.createBtn = widget.NewButtonWithIcon("Criar no OBS", theme.ContentAddIcon(), func() {
+		go func() {
+			err := u.app.obs.EnsureSource(name)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
+				} else {
+					dialog.ShowInformation("OBS", fmt.Sprintf("Fonte \"%s\" pronta no OBS.", InputName(name)), u.w)
+				}
+			})
+		}()
+	})
+	if !u.app.obs.Connected() {
+		r.createBtn.Hide()
+	}
+
+	head := container.NewHBox(container.NewCenter(dot), r.delay, title)
+	buttons := container.NewHBox(copyBtn, liveBtn, r.createBtn)
+	bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
+	bg.CornerRadius = 8
+	r.box = container.NewStack(bg, container.NewPadded(container.NewVBox(head, r.info, buttons)))
+	return r
+}
+
+func (r *devRow) update(s rtmp.StreamInfo, obsOn bool) {
+	d := s.Delay()
+	if c := delayColor(d); r.dot.FillColor != c {
+		r.dot.FillColor = c
+		r.dot.Refresh()
+	}
+	r.delay.SetText("atraso " + formatSeconds(d))
+
+	var parts []string
+	v := s.VideoCodec
+	if v == "" {
+		v = "vídeo ?"
+	}
+	parts = append(parts, v)
+	if s.Width > 0 && s.Height > 0 {
+		parts = append(parts, fmt.Sprintf("%d×%d", s.Width, s.Height))
+	}
+	if s.FPS > 0 {
+		parts = append(parts, strings.Replace(strconv.FormatFloat(s.FPS, 'f', -1, 64), ".", ",", 1)+" fps")
+	}
+	if s.AudioCodec != "" {
+		parts = append(parts, s.AudioCodec)
+	}
+	if s.BitrateKbps > 0 {
+		parts = append(parts, strings.Replace(fmt.Sprintf("%.1f Mb/s", s.BitrateKbps/1000), ".", ",", 1))
+	}
+	line1 := strings.Join(parts, " · ")
+	readers := "nenhum leitor (OBS ainda não está lendo)"
+	switch {
+	case s.Readers == 1:
+		readers = "1 leitor"
+	case s.Readers > 1:
+		readers = fmt.Sprintf("%d leitores", s.Readers)
+	}
+	line2 := fmt.Sprintf("conectado há %s · %s · %s", formatElapsed(time.Since(s.Since)), hostPart(s.Addr), readers)
+	detail := fmt.Sprintf("entrada %s · fila de saída %s", formatSeconds(s.InDelay), formatSeconds(s.OutDelay))
+	r.info.SetText(line1 + "\n" + line2 + "\n" + detail)
+
+	if obsOn {
+		r.createBtn.Show()
+	} else {
+		r.createBtn.Hide()
+	}
+}
+
+func hostPart(addr string) string {
+	if i := strings.LastIndex(addr, ":"); i > 0 {
+		return addr[:i]
+	}
+	return addr
+}
+
+func (u *UI) refresh(list []rtmp.StreamInfo) {
+	obs := u.app.obs.Status()
+
+	// lista de aparelhos
+	names := make([]string, len(list))
+	for i, s := range list {
+		names[i] = s.Name
+	}
+	if strings.Join(names, "\x00") != strings.Join(u.order, "\x00") || len(list) == 0 && len(u.devList.Objects) == 0 {
+		u.devList.RemoveAll()
+		keep := map[string]*devRow{}
+		for _, n := range names {
+			r := u.rows[n]
+			if r == nil {
+				r = u.newRow(n)
+			}
+			keep[n] = r
+			u.devList.Add(r.box)
+		}
+		u.rows = keep
+		u.order = names
+		if len(list) == 0 {
+			u.devList.Add(u.empty)
+		}
+	}
+	for _, s := range list {
+		u.rows[s.Name].update(s, obs.Connected)
+	}
+
+	// status
+	if e := u.app.ListenError(); e != "" {
+		u.serverLabel.SetText("Servidor: erro na porta")
+		u.serverLabel.Importance = widget.DangerImportance
+		if time.Now().After(u.warnUntil) || u.warnIsPort {
+			u.showWarning(e)
+			u.warnIsPort = true
+		}
+	} else {
+		if u.warnIsPort {
+			u.warnIsPort = false
+			u.warnUntil = time.Time{}
+			u.warnBox.Hide()
+		}
+		u.serverLabel.SetText(fmt.Sprintf("Servidor: porta %d · %d aparelho(s)", u.app.Config().Port, len(list)))
+		u.serverLabel.Importance = widget.MediumImportance
+	}
+	u.serverLabel.Refresh()
+	u.obsLabel.SetText(obs.Text)
+	if obs.Connected {
+		u.obsLabel.Importance = widget.SuccessImportance
+	} else {
+		u.obsLabel.Importance = widget.MediumImportance
+	}
+	u.obsLabel.Refresh()
+	u.obsHint.SetText(obs.Hint)
+
+	if !u.warnUntil.IsZero() && time.Now().After(u.warnUntil) && u.app.ListenError() == "" {
+		u.warnUntil = time.Time{}
+		u.warnBox.Hide()
+	}
+	u.refreshTutorial(false)
+}
+
+func (u *UI) showLog() {
+	e := widget.NewMultiLineEntry()
+	e.SetText(u.app.Logs())
+	e.Wrapping = fyne.TextWrapWord
+	e.TextStyle = fyne.TextStyle{Monospace: true}
+	e.CursorRow = len(strings.Split(e.Text, "\n"))
+	d := dialog.NewCustom("Registro", "Fechar", container.NewGridWrap(fyne.NewSize(820, 460), e), u.w)
+	d.Show()
+}
+
+var thresholds = []string{"2 s", "3 s", "5 s", "10 s"}
+
+func (u *UI) showSettings() {
+	cfg := u.app.Config()
+
+	port := widget.NewEntry()
+	port.SetText(strconv.Itoa(cfg.Port))
+	port.Validator = func(s string) error {
+		p, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil || p < 1 || p > 65535 {
+			return fmt.Errorf("porta inválida")
+		}
+		return nil
+	}
+
+	autoLive := widget.NewCheck("Pular sozinho para o ao vivo", nil)
+	autoLive.SetChecked(cfg.AutoLive)
+	limit := widget.NewSelect(thresholds, nil)
+	limit.SetSelected(strings.Replace(strconv.FormatFloat(cfg.AutoLiveThreshold, 'f', -1, 64), ".", ",", 1) + " s")
+	if limit.Selected == "" {
+		limit.SetSelected("3 s")
+	}
+
+	autoCreate := widget.NewCheck("Criar a fonte no OBS sozinho quando um aparelho conectar", nil)
+	autoCreate.SetChecked(cfg.AutoCreate)
+	scenes := u.app.obs.Scenes()
+	scene := widget.NewSelectEntry(scenes)
+	scene.SetPlaceHolder("(cena atual)")
+	scene.SetText(cfg.Scene)
+
+	items := []*widget.FormItem{
+		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
+		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
+		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
+		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado."},
+		{Text: "Cena", Widget: scene, HintText: "Em branco = cena que está no ar no momento."},
+	}
+	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
+		if !ok {
+			return
+		}
+		nc := cfg
+		nc.Port, _ = strconv.Atoi(strings.TrimSpace(port.Text))
+		nc.AutoLive = autoLive.Checked
+		if v, err := strconv.ParseFloat(strings.Replace(strings.TrimSuffix(limit.Selected, " s"), ",", ".", 1), 64); err == nil {
+			nc.AutoLiveThreshold = v
+		}
+		nc.AutoCreate = autoCreate.Checked
+		nc.Scene = strings.TrimSpace(scene.Text)
+		if err := u.app.SetConfig(nc); err != nil {
+			dialog.ShowError(err, u.w)
+		}
+		u.refreshTutorial(true)
+	}, u.w)
+	d.Resize(fyne.NewSize(620, 420))
+	d.Show()
+}
+
+// run abre a janela e atualiza a lista ~4 vezes por segundo.
+func (u *UI) run() {
+	stop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				list := u.app.hub.Snapshot()
+				fyne.Do(func() { u.refresh(list) })
+			}
+		}
+	}()
+	u.w.SetOnClosed(func() {
+		close(stop)
+		u.app.Close()
+	})
+	u.w.SetMaster()
+	u.w.ShowAndRun()
+}
+
+var _ = layout.NewSpacer

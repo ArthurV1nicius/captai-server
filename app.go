@@ -1,0 +1,247 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+)
+
+// App junta o servidor RTMP, o OBS e as configurações. A interface só lê daqui.
+type App struct {
+	hub *rtmp.Hub
+	srv *rtmp.Server
+	obs *OBSManager
+
+	mu        sync.Mutex
+	cfg       config.Config
+	listenErr string
+	logs      []string
+
+	// OnWarning é chamado quando há algo para avisar na janela.
+	OnWarning func(string)
+
+	autoMu sync.Mutex
+	auto   map[string]*autoState
+	stop   chan struct{}
+}
+
+type autoState struct {
+	overSince time.Time
+	lastJump  time.Time
+}
+
+// NewApp cria e liga tudo.
+func NewApp(cfg config.Config) *App {
+	a := &App{cfg: cfg, hub: rtmp.NewHub(), auto: map[string]*autoState{}, stop: make(chan struct{})}
+	a.srv = rtmp.NewServer(a.hub)
+	a.srv.Logf = a.logf
+	a.obs = NewOBSManager(a)
+	a.hub.OnEvent = a.onEvent
+	return a
+}
+
+// Start abre a porta e começa a procurar o OBS.
+func (a *App) Start() {
+	a.listen(a.Config().Port)
+	go a.obs.Run()
+	go a.autoLoop()
+	go a.retryListen()
+}
+
+// retryListen tenta abrir a porta de novo enquanto ela estiver ocupada.
+func (a *App) retryListen() {
+	t := time.NewTicker(3 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-a.stop:
+			return
+		case <-t.C:
+		}
+		if a.ListenError() != "" {
+			a.listen(a.Config().Port)
+		}
+	}
+}
+
+// Close encerra tudo e libera a porta.
+func (a *App) Close() {
+	select {
+	case <-a.stop:
+	default:
+		close(a.stop)
+	}
+	a.obs.Close()
+	a.srv.Close()
+}
+
+func (a *App) listen(port int) bool {
+	err := a.srv.Listen(fmt.Sprintf(":%d", port))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err != nil {
+		msg := fmt.Sprintf("A porta %d está ocupada por outro programa. Feche a outra cópia deste programa, "+
+			"o MonaServer ou outro servidor RTMP que esteja aberto (ou troque a porta em Configurações). "+
+			"Tentando de novo a cada 3 s...", port)
+		if a.listenErr == "" {
+			a.logLocked(fmt.Sprintf("porta %d: %v", port, err))
+		}
+		a.listenErr = msg
+		return false
+	}
+	if a.listenErr != "" {
+		a.logLocked(fmt.Sprintf("porta %d aberta", port))
+	}
+	a.listenErr = ""
+	return true
+}
+
+// ListenError devolve o erro de abertura da porta, se houver.
+func (a *App) ListenError() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.listenErr
+}
+
+// Config devolve uma cópia das configurações.
+func (a *App) Config() config.Config {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg
+}
+
+// SetConfig aplica e salva as configurações. Se a porta mudar, reabre o servidor.
+func (a *App) SetConfig(c config.Config) error {
+	old := a.Config()
+	if c.Port != old.Port || a.ListenError() != "" {
+		if !a.listen(c.Port) {
+			return fmt.Errorf("%s", a.ListenError())
+		}
+	}
+	a.mu.Lock()
+	a.cfg = c
+	a.mu.Unlock()
+	if c.AutoCreate && !old.AutoCreate {
+		go a.obs.EnsureAll()
+	}
+	return config.Save(c)
+}
+
+func (a *App) logf(format string, args ...any) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.logLocked(fmt.Sprintf(format, args...))
+}
+
+func (a *App) logLocked(s string) {
+	line := time.Now().Format("15:04:05") + "  " + s
+	log.Println(s)
+	a.logs = append(a.logs, line)
+	if len(a.logs) > 300 {
+		a.logs = append([]string(nil), a.logs[len(a.logs)-300:]...)
+	}
+}
+
+// Logs devolve o registro recente.
+func (a *App) Logs() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return strings.Join(a.logs, "\n")
+}
+
+func (a *App) warn(msg string) {
+	a.logf("%s", msg)
+	if f := a.OnWarning; f != nil {
+		f(msg)
+	}
+}
+
+func (a *App) onEvent(e rtmp.Event) {
+	switch e.Kind {
+	case rtmp.EventPublish:
+		if a.Config().AutoCreate {
+			a.obs.Ensure(e.Name)
+		}
+	case rtmp.EventRejected:
+		a.warn(e.Msg)
+	case rtmp.EventUnpublish:
+		a.autoMu.Lock()
+		delete(a.auto, e.Name)
+		a.autoMu.Unlock()
+	}
+}
+
+// OBSURL é o endereço que o OBS usa para ler o aparelho.
+func (a *App) OBSURL(name string) string {
+	return fmt.Sprintf("rtmp://127.0.0.1:%d/live/%s", a.Config().Port, name)
+}
+
+// GoLive pula para o ao vivo no aparelho indicado.
+func (a *App) GoLive(name string) {
+	in := a.hub.GoLive(name)
+	if a.obs.Connected() {
+		n, err := a.obs.RestartFor(name)
+		if err != nil {
+			a.logf("OBS: não foi possível reiniciar a fonte de %q: %v", name, err)
+		} else if n > 0 {
+			a.logf("%q: ir para o ao vivo (fila descartada e %d fonte(s) reiniciada(s) no OBS)", name, n)
+			return
+		}
+	}
+	if in >= time.Second {
+		// O atraso está no buffer do próprio OBS: reconectar o leitor o esvazia.
+		n := a.hub.ReconnectReaders(name)
+		a.logf("%q: ir para o ao vivo (fila descartada, %d leitor(es) reconectando)", name, n)
+		return
+	}
+	a.logf("%q: ir para o ao vivo (fila descartada)", name)
+}
+
+func (a *App) autoLoop() {
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-a.stop:
+			return
+		case <-t.C:
+		}
+		cfg := a.Config()
+		if !cfg.AutoLive {
+			continue
+		}
+		limit := time.Duration(cfg.AutoLiveThreshold * float64(time.Second))
+		now := time.Now()
+		for _, s := range a.hub.Snapshot() {
+			a.autoMu.Lock()
+			st := a.auto[s.Name]
+			if st == nil {
+				st = &autoState{}
+				a.auto[s.Name] = st
+			}
+			jump := false
+			if s.Delay() > limit {
+				if st.overSince.IsZero() {
+					st.overSince = now
+				}
+				if now.Sub(st.overSince) >= 3*time.Second && now.Sub(st.lastJump) >= 10*time.Second {
+					jump = true
+					st.lastJump = now
+					st.overSince = time.Time{}
+				}
+			} else {
+				st.overSince = time.Time{}
+			}
+			a.autoMu.Unlock()
+			if jump {
+				a.logf("%q: atraso de %.1f s passou do limite, pulando para o ao vivo", s.Name, s.Delay().Seconds())
+				go a.GoLive(s.Name)
+			}
+		}
+	}
+}

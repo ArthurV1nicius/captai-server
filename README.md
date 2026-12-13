@@ -1,0 +1,182 @@
+# Servidor RTMP → OBS
+
+Recebe o vídeo de **drones DJI, celulares ou qualquer aparelho RTMP** e entrega ao **OBS Studio**
+com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
+
+- Vários aparelhos ao mesmo tempo, cada um com seu nome: `rtmp://IP-DO-PC:1935/live/nome-do-dispositivo`
+- A janela mostra o tutorial, a lista de aparelhos conectados, o **atraso** de cada um e um botão
+  **Ir para o ao vivo**.
+- Não decodifica vídeo: só recebe e repassa pacotes. Usa CPU e RAM quase nulas.
+- Windows e Linux. No Windows é só executar o `.exe`, sem instalar nada.
+
+## Como usar
+
+1. Abra o programa. Na primeira vez o Windows pergunta sobre o firewall: clique em **Permitir**
+   (rede privada).
+2. No aparelho, use o endereço mostrado no topo da janela, trocando `nome-do-dispositivo` por um nome
+   seu, por exemplo `rtmp://192.168.0.10:1935/live/drone`.
+   - No app DJI: **Transmissão ao vivo → RTMP personalizado** (o nome do menu muda conforme o app).
+   - O celular ou o controle precisa estar na **mesma rede Wi-Fi** que o PC.
+   - Cada aparelho precisa de um nome diferente. Se dois usarem o mesmo nome, o segundo é recusado
+     e a janela mostra um aviso.
+3. No OBS, crie uma **Fonte de mídia** para cada aparelho (veja abaixo). O endereço é
+   `rtmp://127.0.0.1:1935/live/<nome>`; o botão **Copiar URL do OBS** copia o endereço pronto.
+
+### Fonte de mídia no OBS (uma vez por aparelho)
+
+1. **Fontes → + → Fonte de mídia** e dê um nome.
+2. **Desmarque "Arquivo local".**
+3. **Entrada:** `rtmp://127.0.0.1:1935/live/<nome>`
+4. **Tamanho do buffer de rede (MB):** `0`
+5. **Atraso de reconexão:** `1` s
+6. **Usar decodificação por hardware quando disponível:** marcado
+7. **Opções do FFmpeg:** `fflags=nobuffer flags=low_delay`
+8. **Fechar arquivo quando inativo** e **Reiniciar reprodução quando a fonte ficar ativa:** desmarcados
+
+A fonte pode ser criada antes de o aparelho conectar: o servidor segura a conexão do OBS e a imagem
+aparece sozinha quando o aparelho entra. Se o aparelho cair, o OBS reconecta sozinho quando ele voltar.
+
+### Criação automática da fonte (opcional)
+
+Com o **WebSocket do OBS** ligado (OBS 28 ou mais novo: **Ferramentas → Configurações do servidor
+WebSocket → Ativar servidor WebSocket**), o programa:
+
+- mostra **OBS: conectado** na barra de baixo;
+- mostra o botão **Criar no OBS** em cada aparelho, que cria a fonte `RTMP – <nome>` com as
+  configurações acima (se ela já existir, só corrige as configurações, sem duplicar);
+- pode criar a fonte **sozinho** quando um aparelho conecta (em **Configurações**, desligado por padrão),
+  na cena atual ou numa cena escolhida;
+- reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.
+
+A porta e a senha são lidas das configurações do próprio OBS, no mesmo PC. A fonte nunca é apagada quando
+o aparelho desconecta, para não perder a posição e o tamanho na cena.
+
+## Atraso e "Ir para o ao vivo"
+
+Cada aparelho mostra o **atraso acumulado**: quanto o vídeo ficou para trás do tempo real depois que
+conectou.
+
+| Cor | Atraso |
+|---|---|
+| 🟢 verde | até 1 s |
+| 🟡 amarelo | de 1 a 2 s |
+| 🔴 vermelho | acima de 2 s |
+
+O atraso tem duas partes, mostradas abaixo do nome:
+
+- **entrada**: o Wi-Fi oscilou e o vídeo chegou atrasado ao PC;
+- **fila de saída**: o OBS está lendo mais devagar do que o vídeo chega.
+
+**Ir para o ao vivo** descarta o que ficou acumulado e retoma a partir do próximo quadro-chave. Se o
+WebSocket do OBS estiver ligado, também reinicia a fonte no OBS. Sem o WebSocket, quando o atraso é de
+entrada (o acúmulo está dentro do OBS), o programa desconecta o OBS, que se reconecta em ~1 s já no
+ao vivo.
+
+O pulo é **manual** por padrão: num voo, um pulo automático no meio de uma tomada descartaria justamente
+a parte importante. Se nunca for usado, nenhum quadro é descartado. O pulo automático pode ser ligado
+em **Configurações** (limite de 2, 3, 5 ou 10 s, por 3 s seguidos).
+
+O atraso entre a câmera e o PC (link do drone e codificação no app DJI, ~0,5 s) acontece antes de o
+vídeo chegar ao PC e não pode ser medido pelo programa. Para medir o atraso total, filme com o drone
+um cronômetro na tela do PC e compare com o que aparece no OBS.
+
+### Atraso esperado
+
+| Etapa | Atraso típico |
+|---|---|
+| Câmera → controle/celular (link DJI) | 120–250 ms |
+| App DJI codificando e enviando RTMP | 200–500 ms |
+| Wi-Fi celular → PC | 10–100 ms |
+| **Servidor (repasse)** | **< 5 ms** |
+| OBS (Fonte de mídia sem buffer) | 100–300 ms |
+| **Total no OBS** | **~0,5–1,2 s** |
+
+## Configurações
+
+Ficam em **Configurações** e são lembradas na próxima vez:
+
+- **Porta** (padrão 1935);
+- **Pulo automático para o ao vivo** e o limite (desligado por padrão);
+- **Criar a fonte no OBS sozinho** e em qual cena (desligado por padrão).
+
+Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
+`~/.config/servidor-rtmp-obs/config.json` (Linux).
+
+O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil para descobrir problemas.
+
+## Problemas comuns
+
+| Problema | O que fazer |
+|---|---|
+| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Libere o programa no firewall: **Painel de Controle → Firewall do Windows → Permitir um aplicativo**, marque **Privada**. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
+| "Não foi possível abrir a porta 1935" | Outro programa usa a porta (MonaServer, nginx, outro servidor RTMP). Feche-o ou troque a porta em **Configurações**. |
+| "O nome já está em uso" | Dois aparelhos com o mesmo nome. Troque o nome em um deles. |
+| O OBS mostra tela preta | Confira se o nome na Entrada do OBS é igual ao do aparelho (maiúsculas contam) e se "Arquivo local" está desmarcado. |
+| O atraso fica crescendo | Wi-Fi fraco: aproxime o controle do roteador, ou use a rede 5 GHz. Aperte **Ir para o ao vivo**. Baixar a resolução ou o bitrate no app ajuda. |
+| "OBS: desligado" | Normal se o WebSocket do OBS não estiver ligado: ele só é usado para criar fontes e reiniciar o buffer do OBS. |
+| Vários IPs no topo | O PC está em mais de uma rede. Use o IP da rede em que o aparelho está. |
+
+## Compilar
+
+Precisa do **Go 1.24+**. A janela usa o [Fyne](https://fyne.io), que precisa de um compilador C (cgo).
+
+### Windows
+
+Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e rode:
+
+```powershell
+go build -ldflags "-H windowsgui -s -w" -o servidor-rtmp-obs.exe .
+```
+
+Para o `.exe` com ícone, use a ferramenta do Fyne:
+
+```powershell
+go install fyne.io/tools/cmd/fyne@latest
+fyne package -os windows -release
+```
+
+### Linux
+
+Instale os pacotes de desenvolvimento de OpenGL/X11 (Debian/Ubuntu:
+`sudo apt install gcc libgl1-mesa-dev xorg-dev`) e rode:
+
+```sh
+go build -ldflags "-s -w" -o servidor-rtmp-obs .
+```
+
+Para executar, não precisa de nada além do ambiente gráfico.
+
+### Sem janela
+
+`servidor-rtmp-obs --sem-janela` roda só o servidor e mostra o estado no terminal (útil em servidores
+ou para testes). `--porta 1936` troca a porta.
+
+## Testes
+
+```sh
+go test ./...
+```
+
+Os testes de integração usam o `ffmpeg` (se estiver instalado) para publicar e ler streams de verdade:
+nome repetido, leitor conectando antes do aparelho, leitor lento (atraso de saída) e "Ir para o ao vivo".
+
+Para simular aparelhos à mão:
+
+```sh
+ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine -c:v libx264 -preset ultrafast -tune zerolatency -g 30 -c:a aac -f flv rtmp://127.0.0.1:1935/live/drone
+ffplay -fflags nobuffer -flags low_delay rtmp://127.0.0.1:1935/live/drone
+```
+
+Para simular Wi-Fi ruim: no Windows, a ferramenta *clumsy*; no Linux, `tc qdisc ... netem`.
+
+## Como funciona
+
+- Servidor RTMP próprio (`internal/rtmp`): handshake simples, chunk stream, comandos AMF0 de quem
+  publica (`connect`, `releaseStream`, `FCPublish`, `createStream`, `publish`...) e de quem lê
+  (`play`). Aceita H.264/AAC e repassa Enhanced RTMP (HEVC/AV1) sem mexer nos pacotes.
+- **Sem GOP cache e sem buffer**: cada pacote é repassado no instante em que chega. Quando o OBS entra,
+  recebe primeiro o `onMetaData` e os *sequence headers*, e depois o vídeo a partir do próximo
+  quadro-chave.
+- Cada leitor tem sua própria fila: o aparelho nunca espera por um leitor lento.
+- Aparelho sem enviar dados por 8 s é considerado desconectado.
+- Cliente obs-websocket v5 próprio (`internal/obsws`).

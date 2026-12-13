@@ -1,0 +1,77 @@
+// Servidor RTMP → OBS: recebe vídeo de drones DJI, celulares e outros
+// aparelhos RTMP e entrega ao OBS Studio com o menor atraso possível.
+package main
+
+import (
+	_ "embed"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	fyneapp "fyne.io/fyne/v2/app"
+
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/netinfo"
+)
+
+//go:embed Icon.png
+var iconPNG []byte
+
+func main() {
+	console := flag.Bool("sem-janela", false, "roda sem janela, mostrando o estado no terminal")
+	port := flag.Int("porta", 0, "porta RTMP (padrão: a das configurações, 1935)")
+	flag.Parse()
+
+	cfg := config.Load()
+	if *port > 0 {
+		cfg.Port = *port
+	}
+	a := NewApp(cfg)
+	a.Start()
+
+	if *console {
+		runConsole(a)
+		return
+	}
+
+	fa := fyneapp.NewWithID("io.github.arthurv1nicius.servidor-rtmp-obs")
+	fa.SetIcon(fyne.NewStaticResource("Icon.png", iconPNG))
+	newUI(a, fa).run()
+}
+
+func runConsole(a *App) {
+	defer a.Close()
+	if e := a.ListenError(); e != "" {
+		fmt.Fprintln(os.Stderr, e)
+		os.Exit(1)
+	}
+	for _, ip := range netinfo.LocalIPs() {
+		fmt.Printf("Aparelho: rtmp://%s:%d/live/nome-do-dispositivo\n", ip, a.Config().Port)
+	}
+	fmt.Printf("OBS:      %s\n\n", a.OBSURL("<nome>"))
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt)
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-sig:
+			return
+		case <-t.C:
+		}
+		var parts []string
+		for _, s := range a.hub.Snapshot() {
+			parts = append(parts, fmt.Sprintf("%s[%s %dx%d atraso=%s (in %s/out %s) leitores=%d %.0fkb/s]",
+				s.Name, s.VideoCodec, s.Width, s.Height, formatSeconds(s.Delay()),
+				formatSeconds(s.InDelay), formatSeconds(s.OutDelay), s.Readers, s.BitrateKbps))
+		}
+		if len(parts) == 0 {
+			parts = []string{"nenhum aparelho"}
+		}
+		fmt.Printf("%s  %s  |  %s\n", time.Now().Format("15:04:05"), a.obs.Status().Text, strings.Join(parts, "  "))
+	}
+}

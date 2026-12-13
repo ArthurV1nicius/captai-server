@@ -1,0 +1,288 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/obsws"
+)
+
+// OBSStatus é o estado da conexão com o OBS, para a interface.
+type OBSStatus struct {
+	Connected bool
+	Text      string
+	Hint      string
+}
+
+// OBSManager mantém a conexão com o obs-websocket, tentando de novo de
+// tempos em tempos enquanto o OBS estiver fechado.
+type OBSManager struct {
+	app *App
+
+	mu     sync.Mutex
+	client *obsws.Client
+	status OBSStatus
+	stop   chan struct{}
+	ensure sync.Mutex // uma criação de fonte por vez
+}
+
+const enableHint = "Para ligar: no OBS, Ferramentas → Configurações do servidor WebSocket → Ativar servidor WebSocket."
+
+// NewOBSManager cria o gerenciador (ainda sem conectar).
+func NewOBSManager(a *App) *OBSManager {
+	return &OBSManager{app: a, stop: make(chan struct{}),
+		status: OBSStatus{Text: "OBS: desligado", Hint: enableHint}}
+}
+
+// Status devolve o estado atual.
+func (o *OBSManager) Status() OBSStatus {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.status
+}
+
+// Connected diz se há conexão com o OBS.
+func (o *OBSManager) Connected() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.client != nil
+}
+
+func (o *OBSManager) get() *obsws.Client {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.client
+}
+
+// Close encerra a conexão e para as tentativas.
+func (o *OBSManager) Close() {
+	select {
+	case <-o.stop:
+	default:
+		close(o.stop)
+	}
+	if c := o.get(); c != nil {
+		c.Close()
+	}
+}
+
+// Run tenta conectar ao OBS a cada poucos segundos.
+func (o *OBSManager) Run() {
+	lastErr := ""
+	for {
+		s := obsws.LoadSettings()
+		c, err := obsws.Dial(s.Port, s.Password)
+		if err == nil {
+			o.mu.Lock()
+			o.client = c
+			o.status = OBSStatus{Connected: true, Text: "OBS: conectado"}
+			o.mu.Unlock()
+			o.app.logf("OBS: conectado ao WebSocket (porta %d)", s.Port)
+			lastErr = ""
+			if o.app.Config().AutoCreate {
+				go o.EnsureAll()
+			}
+			select {
+			case <-c.Done():
+			case <-o.stop:
+				c.Close()
+			}
+			o.mu.Lock()
+			o.client = nil
+			o.mu.Unlock()
+			o.app.logf("OBS: conexão com o WebSocket encerrada")
+		} else {
+			st := OBSStatus{Text: "OBS: desligado", Hint: enableHint}
+			switch {
+			case errors.Is(err, obsws.ErrAuth):
+				st.Hint = "A senha do WebSocket do OBS não confere com a salva nas configurações do OBS. Abra Ferramentas → Configurações do servidor WebSocket e clique em Aplicar."
+			case s.Found && !s.Enabled:
+				st.Hint = "O servidor WebSocket está desativado no OBS. " + enableHint
+			case s.Found && s.Enabled:
+				st.Hint = fmt.Sprintf("O OBS parece fechado (WebSocket na porta %d).", s.Port)
+			}
+			o.mu.Lock()
+			o.status = st
+			o.mu.Unlock()
+			if e := err.Error(); e != lastErr && errors.Is(err, obsws.ErrAuth) {
+				o.app.logf("OBS: %v", err)
+				lastErr = e
+			}
+		}
+		select {
+		case <-o.stop:
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+// InputName é o nome da fonte criada no OBS para um aparelho.
+func InputName(name string) string { return "RTMP – " + name }
+
+func (o *OBSManager) inputSettings(name string) map[string]any {
+	return map[string]any{
+		"is_local_file":       false,
+		"input":               o.app.OBSURL(name),
+		"buffering_mb":        0,
+		"reconnect_delay_sec": 1,
+		"hw_decode":           true,
+		"ffmpeg_options":      "fflags=nobuffer flags=low_delay",
+		"close_when_inactive": false,
+		"restart_on_activate": false,
+	}
+}
+
+// Ensure cria (ou corrige) a fonte do aparelho no OBS, em segundo plano.
+func (o *OBSManager) Ensure(name string) {
+	go func() {
+		if err := o.EnsureSource(name); err != nil {
+			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", name, err))
+		}
+	}()
+}
+
+// EnsureAll cria as fontes de todos os aparelhos conectados.
+func (o *OBSManager) EnsureAll() {
+	for _, s := range o.app.hub.Snapshot() {
+		if err := o.EnsureSource(s.Name); err != nil {
+			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", s.Name, err))
+		}
+	}
+}
+
+// EnsureSource cria a Fonte de mídia no OBS. Se já existir, só corrige as
+// configurações, sem duplicar.
+func (o *OBSManager) EnsureSource(name string) error {
+	o.ensure.Lock()
+	defer o.ensure.Unlock()
+	c := o.get()
+	if c == nil {
+		return errors.New("o OBS não está conectado")
+	}
+	in := InputName(name)
+	settings := o.inputSettings(name)
+	err := c.Request("GetInputSettings", map[string]any{"inputName": in}, nil)
+	if err == nil {
+		if err := c.Request("SetInputSettings", map[string]any{"inputName": in, "inputSettings": settings, "overlay": true}, nil); err != nil {
+			return err
+		}
+		o.app.logf("OBS: fonte %q já existia, configurações conferidas", in)
+		return nil
+	}
+	if !obsws.IsNotFound(err) {
+		return err
+	}
+	scene := o.app.Config().Scene
+	if scene == "" {
+		var r struct {
+			SceneName               string `json:"sceneName"`
+			CurrentProgramSceneName string `json:"currentProgramSceneName"`
+		}
+		if err := c.Request("GetCurrentProgramScene", nil, &r); err != nil {
+			return err
+		}
+		scene = r.SceneName
+		if scene == "" {
+			scene = r.CurrentProgramSceneName
+		}
+	}
+	err = c.Request("CreateInput", map[string]any{
+		"sceneName":        scene,
+		"inputName":        in,
+		"inputKind":        "ffmpeg_source",
+		"inputSettings":    settings,
+		"sceneItemEnabled": true,
+	}, nil)
+	if err != nil {
+		return err
+	}
+	o.app.logf("OBS: fonte %q criada na cena %q", in, scene)
+	return nil
+}
+
+// Scenes devolve os nomes das cenas do OBS (vazio se não conectado).
+func (o *OBSManager) Scenes() []string {
+	c := o.get()
+	if c == nil {
+		return nil
+	}
+	var r struct {
+		Scenes []struct {
+			SceneName  string `json:"sceneName"`
+			SceneIndex int    `json:"sceneIndex"`
+		} `json:"scenes"`
+	}
+	if err := c.Request("GetSceneList", nil, &r); err != nil {
+		return nil
+	}
+	out := make([]string, len(r.Scenes))
+	// O OBS devolve da última para a primeira.
+	for i, s := range r.Scenes {
+		out[len(r.Scenes)-1-i] = s.SceneName
+	}
+	return out
+}
+
+// matchesStream diz se o endereço de uma Fonte de mídia aponta para o aparelho.
+func matchesStream(input, name string) bool {
+	u, err := url.Parse(strings.TrimSpace(input))
+	if err != nil || !strings.HasPrefix(strings.ToLower(u.Scheme), "rtmp") {
+		return false
+	}
+	p := strings.TrimRight(u.Path, "/")
+	i := strings.LastIndex(p, "/")
+	return i >= 0 && p[i+1:] == name
+}
+
+// RestartFor reinicia no OBS todas as Fontes de mídia que leem o aparelho,
+// para esvaziar o buffer interno delas. Devolve quantas foram reiniciadas.
+func (o *OBSManager) RestartFor(name string) (int, error) {
+	c := o.get()
+	if c == nil {
+		return 0, errors.New("o OBS não está conectado")
+	}
+	var list struct {
+		Inputs []struct {
+			InputName string `json:"inputName"`
+		} `json:"inputs"`
+	}
+	if err := c.Request("GetInputList", map[string]any{"inputKind": "ffmpeg_source"}, &list); err != nil {
+		return 0, err
+	}
+	n := 0
+	var firstErr error
+	for _, in := range list.Inputs {
+		var st struct {
+			InputSettings struct {
+				Input       string `json:"input"`
+				IsLocalFile *bool  `json:"is_local_file"`
+			} `json:"inputSettings"`
+		}
+		if err := c.Request("GetInputSettings", map[string]any{"inputName": in.InputName}, &st); err != nil {
+			continue
+		}
+		if st.InputSettings.IsLocalFile != nil && *st.InputSettings.IsLocalFile {
+			continue
+		}
+		if !matchesStream(st.InputSettings.Input, name) {
+			continue
+		}
+		err := c.Request("TriggerMediaInputAction", map[string]any{
+			"inputName":   in.InputName,
+			"mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART",
+		}, nil)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		n++
+	}
+	return n, firstErr
+}
