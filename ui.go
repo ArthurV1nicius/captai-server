@@ -96,20 +96,13 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.addrBox = container.NewVBox()
 	u.stepsBox = container.NewVBox()
 	title := widget.NewLabelWithStyle("Endereço para o aparelho (drone, celular...)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	explain := widget.NewRichTextFromMarkdown(
-		"Coloque este endereço no aparelho (no app DJI: **Transmissão ao vivo → RTMP personalizado**) " +
-			"e troque `nome-do-dispositivo` por um nome seu, como `drone` ou `celular`. " +
-			"Cada aparelho precisa de um nome diferente.\n\n" +
-			"O celular ou o controle do drone precisa estar na **mesma rede Wi-Fi** que este PC.")
-	explain.Wrapping = fyne.TextWrapWord
-
 	firewall := widget.NewRichTextFromMarkdown(
 		"**Firewall:** na primeira vez que o programa abrir, o Windows pergunta se pode liberar o acesso. " +
 			"Clique em **Permitir** (rede privada). Sem isso o aparelho não consegue se conectar.")
 	firewall.Wrapping = fyne.TextWrapWord
 
 	tutorial := container.NewVBox(
-		title, u.addrBox, explain,
+		title, u.addrBox,
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle("Como criar a fonte no OBS (uma vez por aparelho)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		u.stepsBox,
