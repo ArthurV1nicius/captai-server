@@ -325,3 +325,82 @@ func (o *OBSManager) Scenes() []string {
 	defer o.mu.Unlock()
 	return append([]string(nil), o.scenes...)
 }
+
+// streamOf devolve o nome do aparelho lido por um endereço rtmp://.../live/<nome>.
+func streamOf(input string) string {
+	u, err := url.Parse(strings.TrimSpace(input))
+	if err != nil || !strings.HasPrefix(strings.ToLower(u.Scheme), "rtmp") {
+		return ""
+	}
+	p := strings.TrimRight(u.Path, "/")
+	i := strings.LastIndex(p, "/")
+	if i < 0 {
+		return ""
+	}
+	return p[i+1:]
+}
+
+// matchesStream diz se o endereço de uma Fonte de mídia aponta para o aparelho.
+func matchesStream(input, name string) bool {
+	return name != "" && streamOf(input) == name
+}
+
+// inputsFor devolve as Fontes de mídia do OBS que leem o aparelho.
+func (o *OBSManager) inputsFor(c *obsws.Client, name string) ([]string, error) {
+	var list struct {
+		Inputs []struct {
+			InputName string `json:"inputName"`
+		} `json:"inputs"`
+	}
+	if err := c.Request("GetInputList", map[string]any{"inputKind": "ffmpeg_source"}, &list); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, in := range list.Inputs {
+		var st struct {
+			InputSettings struct {
+				Input       string `json:"input"`
+				IsLocalFile *bool  `json:"is_local_file"`
+			} `json:"inputSettings"`
+		}
+		if err := c.Request("GetInputSettings", map[string]any{"inputName": in.InputName}, &st); err != nil {
+			continue
+		}
+		if st.InputSettings.IsLocalFile != nil && *st.InputSettings.IsLocalFile {
+			continue
+		}
+		if matchesStream(st.InputSettings.Input, name) {
+			out = append(out, in.InputName)
+		}
+	}
+	return out, nil
+}
+
+// RestartFor reinicia no OBS todas as Fontes de mídia que leem o aparelho,
+// para esvaziar o buffer interno delas. Devolve quantas foram reiniciadas.
+func (o *OBSManager) RestartFor(name string) (int, error) {
+	c := o.get()
+	if c == nil {
+		return 0, errors.New("o OBS não está conectado")
+	}
+	inputs, err := o.inputsFor(c, name)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var firstErr error
+	for _, in := range inputs {
+		err := c.Request("TriggerMediaInputAction", map[string]any{
+			"inputName":   in,
+			"mediaAction": "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART",
+		}, nil)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		n++
+	}
+	return n, firstErr
+}
