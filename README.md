@@ -42,8 +42,8 @@ Com o **WebSocket do OBS** ligado (OBS 28 ou mais novo: **Ferramentas → Config
 WebSocket → Ativar servidor WebSocket**), o programa:
 
 - mostra **OBS: conectado** na barra de baixo;
-- mostra o botão **Criar no OBS** em cada aparelho, que cria a fonte `RTMP – <nome>` com as
-  configurações acima (se ela já existir, só corrige as configurações, sem duplicar);
+- com a criação automática desligada, mostra o botão **Criar no OBS** em cada aparelho, que cria a fonte `RTMP – <nome>` com as
+  configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
 - pode criar a fonte **sozinho** quando um aparelho conecta (em **Configurações**, desligado por padrão),
   na cena atual ou numa cena escolhida;
 - reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.

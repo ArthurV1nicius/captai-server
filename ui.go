@@ -255,7 +255,7 @@ func (u *UI) newRow(name string) *devRow {
 			})
 		}()
 	})
-	if !u.app.obs.Connected() {
+	if !u.showCreate() {
 		r.createBtn.Hide()
 	}
 
@@ -267,7 +267,13 @@ func (u *UI) newRow(name string) *devRow {
 	return r
 }
 
-func (r *devRow) update(s rtmp.StreamInfo, obsOn bool) {
+// showCreate diz se o botão "Criar no OBS" aparece: só com o OBS conectado e
+// a criação automática desligada (ligada, o programa já cria sozinho).
+func (u *UI) showCreate() bool {
+	return u.app.obs.Connected() && !u.app.Config().AutoCreate
+}
+
+func (r *devRow) update(s rtmp.StreamInfo, showCreate bool) {
 	d := s.Delay()
 	if c := delayColor(d); r.dot.FillColor != c {
 		r.dot.FillColor = c
@@ -305,7 +311,7 @@ func (r *devRow) update(s rtmp.StreamInfo, obsOn bool) {
 	detail := fmt.Sprintf("entrada %s · fila de saída %s", formatSeconds(s.InDelay), formatSeconds(s.OutDelay))
 	r.info.SetText(line1 + "\n" + line2 + "\n" + detail)
 
-	if obsOn {
+	if showCreate {
 		r.createBtn.Show()
 	} else {
 		r.createBtn.Hide()
@@ -344,8 +350,9 @@ func (u *UI) refresh(list []rtmp.StreamInfo) {
 			u.devList.Add(u.empty)
 		}
 	}
+	showCreate := obs.Connected && !u.app.Config().AutoCreate
 	for _, s := range list {
-		u.rows[s.Name].update(s, obs.Connected)
+		u.rows[s.Name].update(s, showCreate)
 	}
 
 	// status
