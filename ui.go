@@ -506,21 +506,13 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 			_ = u.app.SetConfig(cfg)
 		}
 		go func() {
-			src, err := u.app.obs.CreateSource(name, scene, muted)
+			src, created, err := u.app.obs.CreateSource(name, scene, muted)
 			fyne.Do(func() {
 				if err != nil {
 					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
 					return
 				}
-				local := "na cena que está no ar"
-				if scene != "" {
-					local = fmt.Sprintf("na cena \"%s\"", scene)
-				}
-				msg := fmt.Sprintf("Fonte \"%s\" pronta no OBS %s, lendo \"%s\".", src, local, name)
-				if muted {
-					msg += " Áudio mudo."
-				}
-				dialog.ShowInformation("OBS", msg, u.w)
+				u.showCreated(src, scene, muted, created)
 			})
 		}()
 	}, u.w)
@@ -528,6 +520,34 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 	u.followScenes(opts.picker, d)
 	d.Show()
 	return d
+}
+
+// showCreated confirma a criação da fonte, sem o ícone de fundo do
+// dialog.ShowInformation (que parecia um aviso de erro).
+func (u *UI) showCreated(src, scene string, muted, created bool) {
+	title := "Fonte criada"
+	head := fmt.Sprintf("Fonte \"%s\" criada.", src)
+	var detail string
+	if created {
+		where := "a que está no ar"
+		if scene != "" {
+			where = "\"" + scene + "\""
+		}
+		audio := "ligado"
+		if muted {
+			audio = "mudo"
+		}
+		detail = fmt.Sprintf("Cena: %s  ·  Áudio: %s", where, audio)
+	} else {
+		title = "Fonte já existia"
+		head = fmt.Sprintf("A fonte \"%s\" já lê este aparelho.", src)
+		detail = "Nada foi duplicado; só as configurações dela foram conferidas."
+	}
+	h := widget.NewLabelWithStyle(head, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	dl := widget.NewLabel(detail)
+	dl.Importance = widget.LowImportance
+	d := dialog.NewCustom(title, "OK", container.NewVBox(h, dl), u.w)
+	d.Show()
 }
 
 // sourceOptions são as escolhas para criar uma fonte no OBS (cena e áudio),

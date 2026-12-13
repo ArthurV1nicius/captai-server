@@ -252,31 +252,32 @@ func (o *OBSManager) EnsureAll() {
 // outro nome), só corrige as configurações, sem duplicar.
 func (o *OBSManager) EnsureSource(name string) (string, error) {
 	cfg := o.app.Config()
-	return o.CreateSource(name, cfg.Scene, cfg.MuteAudio)
+	src, _, err := o.CreateSource(name, cfg.Scene, cfg.MuteAudio)
+	return src, err
 }
 
 // CreateSource é o EnsureSource com cena e áudio escolhidos: scene vazio =
 // cena que está no ar; mute deixa o áudio da fonte nova mudo (uma fonte que
-// já existia não é alterada nisso).
-func (o *OBSManager) CreateSource(name, scene string, mute bool) (string, error) {
+// já existia não é alterada nisso). created diz se a fonte foi criada agora.
+func (o *OBSManager) CreateSource(name, scene string, mute bool) (src string, created bool, err error) {
 	o.ensure.Lock()
 	defer o.ensure.Unlock()
 	defer o.kick()
 	c := o.get()
 	if c == nil {
-		return "", errors.New("o OBS não está conectado")
+		return "", false, errors.New("o OBS não está conectado")
 	}
 	in := InputName(name)
 	settings := o.inputSettings(name)
 
 	existing, err := o.inputsFor(c, name)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := c.Request("GetInputSettings", map[string]any{"inputName": in}, nil); err == nil {
 		existing = append([]string{in}, existing...)
 	} else if !obsws.IsNotFound(err) {
-		return "", err
+		return "", false, err
 	}
 	if len(existing) > 0 {
 		seen := map[string]bool{}
@@ -286,11 +287,11 @@ func (o *OBSManager) CreateSource(name, scene string, mute bool) (string, error)
 			}
 			seen[e] = true
 			if err := c.Request("SetInputSettings", map[string]any{"inputName": e, "inputSettings": settings, "overlay": true}, nil); err != nil {
-				return "", err
+				return "", false, err
 			}
 			o.app.logf("OBS: a fonte %q já lê %q; configurações conferidas, nada duplicado", e, name)
 		}
-		return existing[0], nil
+		return existing[0], false, nil
 	}
 
 	if scene == "" {
@@ -299,7 +300,7 @@ func (o *OBSManager) CreateSource(name, scene string, mute bool) (string, error)
 			CurrentProgramSceneName string `json:"currentProgramSceneName"`
 		}
 		if err := c.Request("GetCurrentProgramScene", nil, &r); err != nil {
-			return "", err
+			return "", false, err
 		}
 		scene = r.SceneName
 		if scene == "" {
@@ -314,16 +315,16 @@ func (o *OBSManager) CreateSource(name, scene string, mute bool) (string, error)
 		"sceneItemEnabled": true,
 	}, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if mute {
 		if err := c.Request("SetInputMute", map[string]any{"inputName": in, "inputMuted": true}, nil); err != nil {
 			o.app.logf("OBS: fonte %q criada, mas não foi possível deixar o áudio mudo: %v", in, err)
-			return in, nil
+			return in, true, nil
 		}
 	}
 	o.app.logf("OBS: fonte %q criada na cena %q%s", in, scene, map[bool]string{true: " com áudio mudo", false: ""}[mute])
-	return in, nil
+	return in, true, nil
 }
 
 func (o *OBSManager) refreshScenes(c *obsws.Client) {
