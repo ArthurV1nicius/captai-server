@@ -255,7 +255,7 @@ func (u *UI) newRow(name string) *devRow {
 			})
 		}()
 	})
-	if !u.showCreate() {
+	if !u.showCreate(name) {
 		r.createBtn.Hide()
 	}
 
@@ -268,12 +268,14 @@ func (u *UI) newRow(name string) *devRow {
 }
 
 // showCreate diz se o botão "Criar no OBS" aparece: só com o OBS conectado e
-// a criação automática desligada (ligada, o programa já cria sozinho).
-func (u *UI) showCreate() bool {
-	return u.app.obs.Connected() && !u.app.Config().AutoCreate
+// nenhuma fonte do OBS lendo o aparelho (inclusive se ela foi apagada).
+func (u *UI) showCreate(name string) bool {
+	src, known := u.app.obs.SourcesFor(name)
+	return u.app.obs.Connected() && known && len(src) == 0
 }
 
-func (r *devRow) update(s rtmp.StreamInfo, showCreate bool) {
+func (r *devRow) update(s rtmp.StreamInfo, obsOn bool, sources []string, known bool) {
+	showCreate := obsOn && known && len(sources) == 0
 	d := s.Delay()
 	if c := delayColor(d); r.dot.FillColor != c {
 		r.dot.FillColor = c
@@ -309,7 +311,15 @@ func (r *devRow) update(s rtmp.StreamInfo, showCreate bool) {
 	}
 	line2 := fmt.Sprintf("conectado há %s · %s · %s", formatElapsed(time.Since(s.Since)), hostPart(s.Addr), readers)
 	detail := fmt.Sprintf("entrada %s · fila de saída %s", formatSeconds(s.InDelay), formatSeconds(s.OutDelay))
-	r.info.SetText(line1 + "\n" + line2 + "\n" + detail)
+	text := line1 + "\n" + line2 + "\n" + detail
+	if obsOn && known {
+		if len(sources) == 0 {
+			text += "\nNo OBS: nenhuma fonte lendo este aparelho"
+		} else {
+			text += "\nNo OBS: fonte \"" + strings.Join(sources, "\", \"") + "\""
+		}
+	}
+	r.info.SetText(text)
 
 	if showCreate {
 		r.createBtn.Show()
@@ -350,9 +360,9 @@ func (u *UI) refresh(list []rtmp.StreamInfo) {
 			u.devList.Add(u.empty)
 		}
 	}
-	showCreate := obs.Connected && !u.app.Config().AutoCreate
 	for _, s := range list {
-		u.rows[s.Name].update(s, showCreate)
+		src, known := u.app.obs.SourcesFor(s.Name)
+		u.rows[s.Name].update(s, obs.Connected, src, known)
 	}
 
 	// status

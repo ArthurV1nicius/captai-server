@@ -59,11 +59,18 @@ type Client struct {
 	pending map[string]chan *response
 	nextID  uint64
 	done    chan struct{}
+	events  chan struct{}
 	err     error
 }
 
-// Dial conecta e se identifica no OBS.
-func Dial(port int, password string) (*Client, error) {
+// Assinaturas de eventos do obs-websocket.
+const (
+	EventInputs = 1 << 3 // criação, remoção, renomeação e configurações de fontes
+)
+
+// Dial conecta e se identifica no OBS. subs escolhe os eventos recebidos
+// (0 = nenhum); cada evento é sinalizado em Events().
+func Dial(port int, password string, subs int) (*Client, error) {
 	d := websocket.Dialer{
 		HandshakeTimeout: 3 * time.Second,
 		Subprotocols:     []string{"obswebsocket.json"},
@@ -89,7 +96,7 @@ func Dial(port int, password string) (*Client, error) {
 		} `json:"authentication"`
 	}
 	_ = json.Unmarshal(hello.D, &h)
-	ident := map[string]any{"rpcVersion": 1, "eventSubscriptions": 0}
+	ident := map[string]any{"rpcVersion": 1, "eventSubscriptions": subs}
 	if h.Authentication != nil {
 		ident["authentication"] = authString(password, h.Authentication.Salt, h.Authentication.Challenge)
 	}
@@ -111,7 +118,7 @@ func Dial(port int, password string) (*Client, error) {
 		return nil, errors.New("o OBS não confirmou a identificação")
 	}
 	_ = ws.SetReadDeadline(time.Time{})
-	c := &Client{ws: ws, pending: map[string]chan *response{}, done: make(chan struct{})}
+	c := &Client{ws: ws, pending: map[string]chan *response{}, done: make(chan struct{}), events: make(chan struct{}, 1)}
 	go c.readLoop()
 	return c, nil
 }
@@ -141,6 +148,13 @@ func (c *Client) readLoop() {
 			c.mu.Unlock()
 			return
 		}
+		if env.Op == 5 {
+			select {
+			case c.events <- struct{}{}:
+			default:
+			}
+			continue
+		}
 		if env.Op != 7 {
 			continue
 		}
@@ -157,6 +171,10 @@ func (c *Client) readLoop() {
 		}
 	}
 }
+
+// Events recebe um sinal quando chega um evento assinado (vários eventos
+// seguidos viram um sinal só).
+func (c *Client) Events() <-chan struct{} { return c.events }
 
 // Done fecha quando a conexão cai.
 func (c *Client) Done() <-chan struct{} { return c.done }

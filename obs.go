@@ -28,13 +28,18 @@ type OBSManager struct {
 	status OBSStatus
 	stop   chan struct{}
 	ensure sync.Mutex // uma criação de fonte por vez
+
+	// fontes do OBS que leem cada aparelho (nome do aparelho → nomes das fontes)
+	sources  map[string][]string
+	srcKnown bool
+	kickCh   chan struct{}
 }
 
 const enableHint = "Para ligar: no OBS, Ferramentas → Configurações do servidor WebSocket → Ativar servidor WebSocket."
 
 // NewOBSManager cria o gerenciador (ainda sem conectar).
 func NewOBSManager(a *App) *OBSManager {
-	return &OBSManager{app: a, stop: make(chan struct{}),
+	return &OBSManager{app: a, stop: make(chan struct{}), kickCh: make(chan struct{}, 1),
 		status: OBSStatus{Text: "OBS: desligado", Hint: enableHint}}
 }
 
@@ -75,7 +80,7 @@ func (o *OBSManager) Run() {
 	lastErr := ""
 	for {
 		s := obsws.LoadSettings()
-		c, err := obsws.Dial(s.Port, s.Password)
+		c, err := obsws.Dial(s.Port, s.Password, obsws.EventInputs)
 		if err == nil {
 			o.mu.Lock()
 			o.client = c
@@ -86,13 +91,10 @@ func (o *OBSManager) Run() {
 			if o.app.Config().AutoCreate {
 				go o.EnsureAll()
 			}
-			select {
-			case <-c.Done():
-			case <-o.stop:
-				c.Close()
-			}
+			o.watchSources(c)
 			o.mu.Lock()
 			o.client = nil
+			o.sources, o.srcKnown = nil, false
 			o.mu.Unlock()
 			o.app.logf("OBS: conexão com o WebSocket encerrada")
 		} else {
@@ -119,6 +121,78 @@ func (o *OBSManager) Run() {
 		case <-time.After(3 * time.Second):
 		}
 	}
+}
+
+// kick pede uma nova leitura das fontes do OBS.
+func (o *OBSManager) kick() {
+	select {
+	case o.kickCh <- struct{}{}:
+	default:
+	}
+}
+
+// watchSources acompanha as fontes do OBS enquanto a conexão durar: relê a
+// lista quando o OBS avisa que uma fonte foi criada, apagada, renomeada ou
+// alterada, e a cada 5 s por garantia.
+func (o *OBSManager) watchSources(c *obsws.Client) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		o.refreshSources(c)
+		select {
+		case <-c.Done():
+			return
+		case <-o.stop:
+			c.Close()
+			return
+		case <-c.Events():
+			time.Sleep(150 * time.Millisecond) // junta eventos seguidos
+		case <-o.kickCh:
+		case <-t.C:
+		}
+	}
+}
+
+func (o *OBSManager) refreshSources(c *obsws.Client) {
+	var list struct {
+		Inputs []struct {
+			InputName string `json:"inputName"`
+		} `json:"inputs"`
+	}
+	if err := c.Request("GetInputList", map[string]any{"inputKind": "ffmpeg_source"}, &list); err != nil {
+		return
+	}
+	m := map[string][]string{}
+	for _, in := range list.Inputs {
+		var st struct {
+			InputSettings struct {
+				Input       string `json:"input"`
+				IsLocalFile *bool  `json:"is_local_file"`
+			} `json:"inputSettings"`
+		}
+		if err := c.Request("GetInputSettings", map[string]any{"inputName": in.InputName}, &st); err != nil {
+			continue
+		}
+		if st.InputSettings.IsLocalFile != nil && *st.InputSettings.IsLocalFile {
+			continue
+		}
+		if n := streamOf(st.InputSettings.Input); n != "" {
+			m[n] = append(m[n], in.InputName)
+		}
+	}
+	o.mu.Lock()
+	if o.client == c {
+		o.sources, o.srcKnown = m, true
+	}
+	o.mu.Unlock()
+}
+
+// SourcesFor devolve as fontes do OBS que leem o aparelho. known é false
+// enquanto a lista ainda não foi lida (ou o OBS está desconectado).
+func (o *OBSManager) SourcesFor(name string) (sources []string, known bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.sources[name], o.srcKnown
 }
 
 // InputName é o nome da fonte criada no OBS para um aparelho.
@@ -161,6 +235,7 @@ func (o *OBSManager) EnsureAll() {
 func (o *OBSManager) EnsureSource(name string) (string, error) {
 	o.ensure.Lock()
 	defer o.ensure.Unlock()
+	defer o.kick()
 	c := o.get()
 	if c == nil {
 		return "", errors.New("o OBS não está conectado")
@@ -243,15 +318,23 @@ func (o *OBSManager) Scenes() []string {
 	return out
 }
 
-// matchesStream diz se o endereço de uma Fonte de mídia aponta para o aparelho.
-func matchesStream(input, name string) bool {
+// streamOf devolve o nome do aparelho lido por um endereço rtmp://.../live/<nome>.
+func streamOf(input string) string {
 	u, err := url.Parse(strings.TrimSpace(input))
 	if err != nil || !strings.HasPrefix(strings.ToLower(u.Scheme), "rtmp") {
-		return false
+		return ""
 	}
 	p := strings.TrimRight(u.Path, "/")
 	i := strings.LastIndex(p, "/")
-	return i >= 0 && p[i+1:] == name
+	if i < 0 {
+		return ""
+	}
+	return p[i+1:]
+}
+
+// matchesStream diz se o endereço de uma Fonte de mídia aponta para o aparelho.
+func matchesStream(input, name string) bool {
+	return name != "" && streamOf(input) == name
 }
 
 // inputsFor devolve as Fontes de mídia do OBS que leem o aparelho.

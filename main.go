@@ -65,9 +65,13 @@ func runConsole(a *App) {
 		}
 		var parts []string
 		for _, s := range a.hub.Snapshot() {
-			parts = append(parts, fmt.Sprintf("%s[%s %dx%d atraso=%s (in %s/out %s) leitores=%d %.0fkb/s]",
+			obs := ""
+			if src, known := a.obs.SourcesFor(s.Name); known {
+				obs = fmt.Sprintf(" fontes-obs=%q", src)
+			}
+			parts = append(parts, fmt.Sprintf("%s[%s %dx%d atraso=%s (in %s/out %s) leitores=%d %.0fkb/s%s]",
 				s.Name, s.VideoCodec, s.Width, s.Height, formatSeconds(s.Delay()),
-				formatSeconds(s.InDelay), formatSeconds(s.OutDelay), s.Readers, s.BitrateKbps))
+				formatSeconds(s.InDelay), formatSeconds(s.OutDelay), s.Readers, s.BitrateKbps, obs))
 		}
 		if len(parts) == 0 {
 			parts = []string{"nenhum aparelho"}
