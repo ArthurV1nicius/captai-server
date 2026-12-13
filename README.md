@@ -133,12 +133,17 @@ Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e
 go build -ldflags "-H windowsgui -s -w" -o servidor-rtmp-obs.exe .
 ```
 
-Para o `.exe` com ícone, use a ferramenta do Fyne:
+O ícone e as informações de versão do `.exe` vêm do arquivo `rsrc_windows_amd64.syso`, que o Go
+embute sozinho. Para gerá-lo de novo (depois de mudar o ícone ou a versão):
 
 ```powershell
-go install fyne.io/tools/cmd/fyne@latest
-fyne package -os windows -release
+go run ./cmd/genicon
+windres -O coff -i winres/app.rc -o rsrc_windows_amd64.syso
 ```
+
+> Se a pasta do usuário tiver espaço ou acento (ex.: `C:\Users\Fulano Silva`), o linker do GCC falha com
+> "linker script file ... appears multiple times". Instale ou copie o GCC numa pasta sem espaços
+> (ex.: `C:\w64`) e use `set CC=C:\w64\bin\gcc.exe`.
 
 ### Linux
 
