@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
 	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/netinfo"
 	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
 )
@@ -408,21 +409,28 @@ func (u *UI) showSettings() {
 
 	autoCreate := widget.NewCheck("Criar a fonte no OBS sozinho quando um aparelho conectar", nil)
 	autoCreate.SetChecked(cfg.AutoCreate)
-	scene := newScenePicker(u.app.obs.Scenes, true)
-	scene.SetPlaceHolder("(cena atual)")
-	scene.SetText(cfg.Scene)
-	mute := widget.NewCheck("Começar com o áudio mudo", nil)
-	mute.SetChecked(cfg.MuteAudio)
+	opts := u.newSourceOptions(cfg)
+	autoBox := container.NewVBox(autoCreate, opts.box)
+	var d dialog.Dialog
+	autoCreate.OnChanged = func(on bool) {
+		if on {
+			opts.box.Show()
+		} else {
+			opts.box.Hide()
+		}
+		if d != nil {
+			d.Resize(fyne.NewSize(620, 0)) // ajusta a altura ao conteúdo
+		}
+	}
+	autoCreate.OnChanged(cfg.AutoCreate)
 
 	items := []*widget.FormItem{
 		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
 		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
 		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
-		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado."},
-		{Text: "Cena", Widget: scene, HintText: "Em branco = cena que está no ar no momento."},
-		{Text: "Áudio", Widget: mute, HintText: "Vale para as fontes novas; o áudio do drone costuma ser só ruído."},
+		{Text: "Fonte no OBS", Widget: autoBox, HintText: "Precisa do WebSocket do OBS ligado. A cena e o áudio também são o padrão do botão Criar no OBS."},
 	}
-	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
+	d = dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
 		if !ok {
 			return
 		}
@@ -433,15 +441,19 @@ func (u *UI) showSettings() {
 			nc.AutoLiveThreshold = v
 		}
 		nc.AutoCreate = autoCreate.Checked
-		nc.Scene = strings.TrimSpace(scene.Text)
-		nc.MuteAudio = mute.Checked
+		if scene, muted, err := opts.values(); err == nil {
+			nc.Scene, nc.MuteAudio = scene, muted
+		} else if nc.AutoCreate {
+			dialog.ShowError(err, u.w)
+			return
+		}
 		if err := u.app.SetConfig(nc); err != nil {
 			dialog.ShowError(err, u.w)
 		}
 		u.refreshTutorial(true)
 	}, u.w)
-	d.Resize(fyne.NewSize(620, 470))
-	u.followScenes(scene, d)
+	d.Resize(fyne.NewSize(620, 0))
+	u.followScenes(opts.picker, d)
 	d.Show()
 }
 
@@ -467,51 +479,20 @@ func (u *UI) followScenes(p *scenePicker, d dialog.Dialog) {
 
 // showCreateDialog pergunta a cena e o áudio antes de criar a fonte no OBS.
 func (u *UI) showCreateDialog(name string) {
-	cfg := u.app.Config()
-	const optCurrent, optChoose = "Na cena atual", "Escolher a cena"
-
-	picker := newScenePicker(u.app.obs.Scenes, false)
-	picker.SetPlaceHolder("Escolha uma cena")
-	where := widget.NewRadioGroup([]string{optCurrent, optChoose}, func(v string) {
-		if v == optChoose {
-			picker.Show()
-		} else {
-			picker.Hide()
-		}
-	})
-	where.Horizontal = true
-	where.Required = true
-	if cfg.Scene != "" {
-		picker.SetText(cfg.Scene)
-		where.SetSelected(optChoose)
-	} else {
-		where.SetSelected(optCurrent)
-	}
-
-	mute := widget.NewCheck("Começar com o áudio mudo", nil)
-	mute.SetChecked(cfg.MuteAudio)
-
+	opts := u.newSourceOptions(u.app.Config())
 	content := container.NewVBox(
 		widget.NewLabel(fmt.Sprintf("A fonte \"%s\" vai ler o aparelho \"%s\".", InputName(name), name)),
-		widget.NewLabelWithStyle("Cena", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		where,
-		picker,
-		widget.NewLabelWithStyle("Áudio", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		mute,
+		opts.box,
 	)
 	d := dialog.NewCustomConfirm("Criar fonte no OBS", "Criar", "Cancelar", content, func(ok bool) {
 		if !ok {
 			return
 		}
-		scene := ""
-		if where.Selected == optChoose {
-			scene = strings.TrimSpace(picker.Text)
-			if scene == "" {
-				dialog.ShowError(fmt.Errorf("escolha uma cena na lista (ou marque \"%s\")", optCurrent), u.w)
-				return
-			}
+		scene, muted, err := opts.values()
+		if err != nil {
+			dialog.ShowError(err, u.w)
+			return
 		}
-		muted := mute.Checked
 		go func() {
 			src, err := u.app.obs.CreateSource(name, scene, muted)
 			fyne.Do(func() {
@@ -532,8 +513,64 @@ func (u *UI) showCreateDialog(name string) {
 		}()
 	}, u.w)
 	d.Resize(fyne.NewSize(480, 0))
-	u.followScenes(picker, d)
+	u.followScenes(opts.picker, d)
 	d.Show()
+}
+
+// sourceOptions são as escolhas para criar uma fonte no OBS (cena e áudio),
+// iguais no botão "Criar no OBS" e na criação automática das Configurações.
+type sourceOptions struct {
+	where  *widget.RadioGroup
+	picker *scenePicker
+	mute   *widget.Check
+	box    *fyne.Container
+}
+
+const (
+	optCurrentScene = "Na cena atual"
+	optChooseScene  = "Escolher a cena"
+)
+
+func (u *UI) newSourceOptions(cfg config.Config) *sourceOptions {
+	o := &sourceOptions{}
+	o.picker = newScenePicker(u.app.obs.Scenes, false)
+	o.picker.SetPlaceHolder("Escolha uma cena")
+	o.where = widget.NewRadioGroup([]string{optCurrentScene, optChooseScene}, func(v string) {
+		if v == optChooseScene {
+			o.picker.Show()
+		} else {
+			o.picker.Hide()
+		}
+	})
+	o.where.Horizontal = true
+	o.where.Required = true
+	if cfg.Scene != "" {
+		o.picker.SetText(cfg.Scene)
+		o.where.SetSelected(optChooseScene)
+	} else {
+		o.where.SetSelected(optCurrentScene)
+	}
+	o.mute = widget.NewCheck("Começar com o áudio mudo", nil)
+	o.mute.SetChecked(cfg.MuteAudio)
+	o.box = container.NewVBox(
+		widget.NewLabelWithStyle("Cena", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		o.where,
+		o.picker,
+		widget.NewLabelWithStyle("Áudio", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		o.mute,
+	)
+	return o
+}
+
+// values devolve a cena ("" = cena atual) e se o áudio começa mudo.
+func (o *sourceOptions) values() (scene string, mute bool, err error) {
+	if o.where.Selected == optChooseScene {
+		scene = strings.TrimSpace(o.picker.Text)
+		if scene == "" {
+			return "", false, fmt.Errorf("escolha uma cena na lista (ou marque \"%s\")", optCurrentScene)
+		}
+	}
+	return scene, o.mute.Checked, nil
 }
 
 // run abre a janela e atualiza a lista ~4 vezes por segundo.
