@@ -558,6 +558,13 @@ func (u *UI) run() {
 	})
 	u.w.SetMaster()
 	u.w.CenterOnScreen()
+	u.fa.Lifecycle().SetOnStarted(func() {
+		// Depois que a janela aparece, trazê-la para a frente das outras.
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			fyne.Do(func() { bringToFront(u.w) })
+		}()
+	})
 	u.w.ShowAndRun()
 }
 
