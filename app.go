@@ -25,6 +25,10 @@ type App struct {
 	// OnWarning é chamado quando há algo para avisar na janela.
 	OnWarning func(string)
 
+	// OnAskCreate é chamado (em outra goroutine) quando um aparelho conecta,
+	// a pergunta está ligada e nenhuma fonte do OBS lê o aparelho.
+	OnAskCreate func(name string)
+
 	autoMu sync.Mutex
 	auto   map[string]*autoState
 	stop   chan struct{}

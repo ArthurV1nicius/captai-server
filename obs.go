@@ -213,21 +213,37 @@ func (o *OBSManager) inputSettings(name string) map[string]any {
 	}
 }
 
-// Ensure cria (ou corrige) a fonte do aparelho no OBS, em segundo plano.
+// Ensure é chamado quando um aparelho conecta com a opção ligada (em segundo
+// plano). Se uma fonte do OBS já lê o aparelho, só confere as configurações
+// dela. Se nenhuma lê, pergunta na janela (App.OnAskCreate); sem janela
+// (modo --sem-janela), cria direto com as últimas escolhas.
 func (o *OBSManager) Ensure(name string) {
 	go func() {
+		c := o.get()
+		if c == nil {
+			return
+		}
+		existing, err := o.inputsFor(c, name)
+		if err != nil {
+			o.app.logf("OBS: não foi possível ler as fontes: %v", err)
+			return
+		}
+		if len(existing) == 0 {
+			if ask := o.app.OnAskCreate; ask != nil {
+				ask(name)
+				return
+			}
+		}
 		if _, err := o.EnsureSource(name); err != nil {
 			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", name, err))
 		}
 	}()
 }
 
-// EnsureAll cria as fontes de todos os aparelhos conectados.
+// EnsureAll faz o Ensure de todos os aparelhos conectados.
 func (o *OBSManager) EnsureAll() {
 	for _, s := range o.app.hub.Snapshot() {
-		if _, err := o.EnsureSource(s.Name); err != nil {
-			o.app.warn(fmt.Sprintf("Não foi possível criar a fonte de \"%s\" no OBS: %v", s.Name, err))
-		}
+		o.Ensure(s.Name)
 	}
 }
 

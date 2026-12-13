@@ -46,9 +46,10 @@ WebSocket → Ativar servidor WebSocket**), o programa:
   apagada no OBS), aparece o botão **Criar no OBS**. Ele pergunta a cena (**Na cena atual** ou
   **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se o áudio começa mudo, e cria a fonte `RTMP – <nome>` com as
   configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
-- pode criar a fonte **sozinho** quando um aparelho conecta (em **Configurações**, desligado por padrão),
-  na cena atual ou numa cena escolhida. Se você apagar a fonte no OBS, ela não é recriada até o aparelho
-  reconectar: o botão **Criar no OBS** volta a aparecer;
+- pode **perguntar** se você quer criar a fonte quando um aparelho conecta (em **Configurações**, desligado
+  por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho, traz a janela para a frente
+  e vem com a última cena e a última opção de áudio usadas. "Agora não" só pergunta de novo quando o
+  aparelho reconectar; o botão **Criar no OBS** continua disponível;
 - reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.
 
 A porta e a senha são lidas das configurações do próprio OBS, no mesmo PC. A fonte nunca é apagada quando
@@ -100,8 +101,8 @@ Ficam em **Configurações** e são lembradas na próxima vez:
 
 - **Porta** (padrão 1935);
 - **Pulo automático para o ao vivo** e o limite (desligado por padrão);
-- **Criar a fonte no OBS sozinho** e em qual cena (desligado por padrão);
-- **Áudio mudo** nas fontes novas (desligado por padrão; o áudio do drone costuma ser só ruído).
+- **Perguntar se quer criar a fonte no OBS** quando um aparelho conectar (desligado por padrão). A cena e o
+  áudio são escolhidos na pergunta, e a última escolha é lembrada.
 
 Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
 `~/.config/servidor-rtmp-obs/config.json` (Linux).

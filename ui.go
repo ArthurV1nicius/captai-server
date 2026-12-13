@@ -50,6 +50,7 @@ type UI struct {
 	warnBox     *fyne.Container
 	warnUntil   time.Time
 	warnIsPort  bool
+	asking      map[string]bool // aparelhos com a pergunta "criar fonte?" aberta
 }
 
 type devRow struct {
@@ -88,7 +89,7 @@ func (u *UI) copy(text string) {
 }
 
 func newUI(a *App, fa fyne.App) *UI {
-	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}}
+	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}, asking: map[string]bool{}}
 	u.w = fa.NewWindow("Servidor RTMP → OBS")
 	u.w.Resize(fyne.NewSize(1100, 720))
 
@@ -148,6 +149,9 @@ func newUI(a *App, fa fyne.App) *UI {
 
 	a.OnWarning = func(msg string) {
 		fyne.Do(func() { u.showWarning(msg) })
+	}
+	a.OnAskCreate = func(name string) {
+		fyne.Do(func() { u.askCreate(name) })
 	}
 	u.refreshTutorial(true)
 	u.refresh(a.hub.Snapshot())
@@ -228,7 +232,7 @@ func (u *UI) newRow(name string) *devRow {
 	})
 	liveBtn.Importance = widget.HighImportance
 	r.createBtn = widget.NewButtonWithIcon("Criar no OBS", theme.ContentAddIcon(), func() {
-		u.showCreateDialog(name)
+		u.openCreate(name, false)
 	})
 	if !u.showCreate(name) {
 		r.createBtn.Hide()
@@ -407,30 +411,16 @@ func (u *UI) showSettings() {
 		limit.SetSelected("3 s")
 	}
 
-	autoCreate := widget.NewCheck("Criar a fonte no OBS sozinho quando um aparelho conectar", nil)
+	autoCreate := widget.NewCheck("Perguntar se quer criar a fonte no OBS quando um aparelho conectar", nil)
 	autoCreate.SetChecked(cfg.AutoCreate)
-	opts := u.newSourceOptions(cfg)
-	autoBox := container.NewVBox(autoCreate, opts.box)
-	var d dialog.Dialog
-	autoCreate.OnChanged = func(on bool) {
-		if on {
-			opts.box.Show()
-		} else {
-			opts.box.Hide()
-		}
-		if d != nil {
-			d.Resize(fyne.NewSize(620, 0)) // ajusta a altura ao conteúdo
-		}
-	}
-	autoCreate.OnChanged(cfg.AutoCreate)
 
 	items := []*widget.FormItem{
 		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
 		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
 		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
-		{Text: "Fonte no OBS", Widget: autoBox, HintText: "Precisa do WebSocket do OBS ligado. A cena e o áudio também são o padrão do botão Criar no OBS."},
+		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado. Só pergunta se nenhuma fonte do OBS já lê o aparelho."},
 	}
-	d = dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
+	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
 		if !ok {
 			return
 		}
@@ -441,19 +431,12 @@ func (u *UI) showSettings() {
 			nc.AutoLiveThreshold = v
 		}
 		nc.AutoCreate = autoCreate.Checked
-		if scene, muted, err := opts.values(); err == nil {
-			nc.Scene, nc.MuteAudio = scene, muted
-		} else if nc.AutoCreate {
-			dialog.ShowError(err, u.w)
-			return
-		}
 		if err := u.app.SetConfig(nc); err != nil {
 			dialog.ShowError(err, u.w)
 		}
 		u.refreshTutorial(true)
 	}, u.w)
 	d.Resize(fyne.NewSize(620, 0))
-	u.followScenes(opts.picker, d)
 	d.Show()
 }
 
@@ -477,14 +460,38 @@ func (u *UI) followScenes(p *scenePicker, d dialog.Dialog) {
 	}()
 }
 
+// askCreate abre a pergunta "criar fonte?" quando um aparelho conecta.
+func (u *UI) askCreate(name string) { u.openCreate(name, true) }
+
+// openCreate abre a janela de criação, uma por aparelho de cada vez.
+func (u *UI) openCreate(name string, auto bool) {
+	if u.asking[name] || !u.app.obs.Connected() {
+		return
+	}
+	u.asking[name] = true
+	if auto {
+		bringToFront(u.w)
+	}
+	d := u.showCreateDialog(name, auto)
+	d.SetOnClosed(func() { delete(u.asking, name) })
+}
+
 // showCreateDialog pergunta a cena e o áudio antes de criar a fonte no OBS.
-func (u *UI) showCreateDialog(name string) {
+// auto = aberta sozinha porque o aparelho acabou de conectar.
+func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 	opts := u.newSourceOptions(u.app.Config())
-	content := container.NewVBox(
-		widget.NewLabel(fmt.Sprintf("A fonte \"%s\" vai ler o aparelho \"%s\".", InputName(name), name)),
-		opts.box,
-	)
-	d := dialog.NewCustomConfirm("Criar fonte no OBS", "Criar", "Cancelar", content, func(ok bool) {
+	title := "Criar fonte no OBS"
+	text := fmt.Sprintf("A fonte \"%s\" vai ler o aparelho \"%s\".", InputName(name), name)
+	cancel := "Cancelar"
+	if auto {
+		title = "Aparelho conectado: " + name
+		text = fmt.Sprintf("O aparelho \"%s\" conectou e nenhuma fonte do OBS lê o vídeo dele.\nCriar a fonte \"%s\"?", name, InputName(name))
+		cancel = "Agora não"
+	}
+	label := widget.NewLabel(text)
+	label.Wrapping = fyne.TextWrapWord
+	content := container.NewVBox(label, opts.box)
+	d := dialog.NewCustomConfirm(title, "Criar", cancel, content, func(ok bool) {
 		if !ok {
 			return
 		}
@@ -492,6 +499,11 @@ func (u *UI) showCreateDialog(name string) {
 		if err != nil {
 			dialog.ShowError(err, u.w)
 			return
+		}
+		// lembrar a escolha para a próxima pergunta
+		if cfg := u.app.Config(); cfg.Scene != scene || cfg.MuteAudio != muted {
+			cfg.Scene, cfg.MuteAudio = scene, muted
+			_ = u.app.SetConfig(cfg)
 		}
 		go func() {
 			src, err := u.app.obs.CreateSource(name, scene, muted)
@@ -515,6 +527,7 @@ func (u *UI) showCreateDialog(name string) {
 	d.Resize(fyne.NewSize(480, 0))
 	u.followScenes(opts.picker, d)
 	d.Show()
+	return d
 }
 
 // sourceOptions são as escolhas para criar uma fonte no OBS (cena e áudio),
