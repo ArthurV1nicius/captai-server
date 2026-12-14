@@ -1,0 +1,62 @@
+# Teste do programa num Mac do GitHub, com capturas de tela.
+#
+# Roda só quando pedido: aba Actions → "Teste no macOS" → Run workflow.
+# No fim, em "Artifacts", ficam as capturas de tela e o CaptaiServer-macos.zip.
+name: Teste no macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: FFmpeg (aparelho de teste)
+        run: brew install ffmpeg
+      - name: go vet
+        run: go vet ./...
+      - name: Testes (servidor RTMP com FFmpeg e OBS falso)
+        run: go test ./...
+      - name: Montar o CaptaiServer.app (Intel + Apple Silicon)
+        run: |
+          V=$(gh release view --json tagName --jq .tagName | sed 's/^v//')
+          scripts/macos-app.sh "$V"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Parte Intel (pela tradução Rosetta), sem janela
+        run: |
+          arch -x86_64 ./CaptaiServer.app/Contents/MacOS/CaptaiServer --sem-janela --porta 1936 > intel.log 2>&1 &
+          PID=$!
+          sleep 5
+          ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=30 -t 6 \
+            -c:v libx264 -preset ultrafast -g 30 -f flv rtmp://127.0.0.1:1936/live/intel
+          sleep 2
+          kill $PID || true
+          cat intel.log
+          grep -q intel intel.log
+      - name: Abrir o programa e conectar um aparelho de teste
+        run: |
+          mkdir capturas
+          open CaptaiServer.app
+          sleep 10
+          pgrep -fl CaptaiServer
+          screencapture -x capturas/1-programa-aberto.png
+          ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=30 \
+            -f lavfi -i sine -t 40 -c:v libx264 -preset ultrafast -g 30 -b:v 4M -c:a aac \
+            -f flv rtmp://127.0.0.1:1935/live/drone &
+          sleep 15
+          screencapture -x capturas/2-aparelho-conectado.png
+          pgrep -fl CaptaiServer
+      - name: Guardar capturas e o .zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            capturas/
+            intel.log
+            CaptaiServer-macos.zip

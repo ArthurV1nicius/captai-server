@@ -1,10 +1,11 @@
-# Compila o programa para Windows e Linux e anexa os arquivos na release.
+# Compila o programa para Windows, Linux e macOS e anexa os arquivos na release.
 #
 # Como usar: no GitHub, crie a release normalmente (Releases → Draft a new
 # release, tag vX.Y.Z) SEM anexar nada e clique em Publish. Em alguns minutos
 # este workflow anexa:
 #   - CaptaiServer.exe                  (Windows 10/11, 64 bits)
 #   - captai-server-linux-amd64.tar.gz  (Linux, 64 bits)
+#   - CaptaiServer-macos.zip            (macOS 12+, Intel e Apple Silicon)
 # A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
 name: Release
 
@@ -74,5 +75,23 @@ jobs:
           tar czf captai-server-linux-amd64.tar.gz captai-server README.md LICENSE
       - name: Anexar na release
         run: gh release upload "${{ github.event.release.tag_name }}" captai-server-linux-amd64.tar.gz --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Testes
+        run: go test ./...
+      - name: Montar o CaptaiServer.app (Intel + Apple Silicon)
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          scripts/macos-app.sh "${TAG#v}"
+      - name: Anexar na release
+        run: gh release upload "${{ github.event.release.tag_name }}" CaptaiServer-macos.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}

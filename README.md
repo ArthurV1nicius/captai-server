@@ -9,12 +9,20 @@ com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 - A janela mostra o tutorial, a lista de aparelhos conectados, o **atraso** de cada um e um botão
   **Ir para o ao vivo**.
 - Não decodifica vídeo: só recebe e repassa pacotes. Usa CPU e RAM quase nulas.
-- Windows e Linux. No Windows é só executar o `.exe`, sem instalar nada.
+- Windows, Linux e macOS (Intel e Apple Silicon). No Windows é só executar o `.exe`, sem instalar nada.
 
 ![Janela do programa com um aparelho conectado](docs/tela-principal.png)
 
 **Download:** na página de [Releases](https://github.com/ArthurV1nicius/captai-server/releases/latest),
-baixe o `CaptaiServer.exe` (Windows) ou o `captai-server-linux-amd64.tar.gz` (Linux).
+baixe o `CaptaiServer.exe` (Windows), o `captai-server-linux-amd64.tar.gz` (Linux) ou o
+`CaptaiServer-macos.zip` (macOS 12 ou mais novo, Intel e Apple Silicon).
+
+**Primeira vez no macOS:** abra o `.zip` e arraste o **CaptaiServer** para a pasta **Aplicativos**. O
+programa não tem a assinatura paga da Apple, então na primeira vez o Mac diz que não pode verificá-lo.
+Clique em **OK**, vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o
+CaptaiServer e clique em **Abrir mesmo assim**. Nas próximas vezes ele abre direto. Se o Mac perguntar se o
+programa pode receber conexões ou acessar a rede local, clique em **Permitir**: sem isso os aparelhos não
+conectam. No macOS a "bandeja" é o ícone na barra de menus, no topo da tela.
 
 ## Como usar
 
@@ -144,7 +152,8 @@ Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só
 aberta para a frente, em vez de abrir uma segunda cópia.
 
 Arquivo: `%APPDATA%\captai-server\config.json` (Windows) ou
-`~/.config/captai-server/config.json` (Linux). Quem usava a versão com o nome antigo
+`~/.config/captai-server/config.json` (Linux) ou
+`~/Library/Application Support/captai-server/config.json` (macOS). Quem usava a versão com o nome antigo
 ("Servidor RTMP → OBS") tem as configurações trazidas sozinhas na primeira vez.
 
 O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil para descobrir problemas.
@@ -168,9 +177,12 @@ O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil p
 Não é preciso compilar à mão para lançar uma versão. No GitHub, em **Releases → Draft a new release**, crie a
 tag `vX.Y.Z` (ex.: `v1.1.0`), escreva as notas **sem anexar arquivos** e clique em **Publish release**. Em
 alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda os testes, compila o `.exe` do
-Windows (com ícone e a versão da tag) e o binário do Linux, e anexa os dois na release. O andamento aparece
+Windows (com ícone e a versão da tag), o binário do Linux e o `.app` do macOS (Intel e Apple Silicon num
+arquivo só, montado por [`scripts/macos-app.sh`](scripts/macos-app.sh)), e anexa os três na release. O andamento aparece
 na aba **Actions** do repositório. A cada envio para o `main`, o [`testes.yml`](.github/workflows/testes.yml)
-roda os testes no Linux.
+roda os testes no Linux. O [`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido
+(**Actions → Teste no macOS → Run workflow**): testa num Mac, abre o programa com um aparelho de teste e
+guarda capturas de tela em **Artifacts**.
 
 ### À mão
 
@@ -206,6 +218,15 @@ go build -ldflags "-s -w" -o captai-server .
 ```
 
 Para executar, não precisa de nada além do ambiente gráfico.
+
+### macOS
+
+Precisa das ferramentas de linha de comando do Xcode (`xcode-select --install`). Para o `.app` com ícone,
+Intel e Apple Silicon:
+
+```sh
+scripts/macos-app.sh 1.2.3
+```
 
 ### Sem janela
 
