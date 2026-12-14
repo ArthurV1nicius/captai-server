@@ -14,7 +14,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
+	"github.com/ArthurV1nicius/captai-server/internal/config"
 )
 
 // TestCapturaDeTela gera docs/tela-principal.png para o README, com um

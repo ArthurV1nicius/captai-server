@@ -3,8 +3,8 @@
 # Como usar: no GitHub, crie a release normalmente (Releases → Draft a new
 # release, tag vX.Y.Z) SEM anexar nada e clique em Publish. Em alguns minutos
 # este workflow anexa:
-#   - ServidorRTMP-OBS.exe                  (Windows 10/11, 64 bits)
-#   - servidor-rtmp-obs-linux-amd64.tar.gz  (Linux, 64 bits)
+#   - CaptaiServer.exe                  (Windows 10/11, 64 bits)
+#   - captai-server-linux-amd64.tar.gz  (Linux, 64 bits)
 # A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
 name: Release
 
@@ -48,11 +48,11 @@ jobs:
         env:
           CGO_ENABLED: "1"
       - name: Compilar
-        run: go build -ldflags "-H windowsgui -s -w -X main.version=$V" -o ServidorRTMP-OBS.exe .
+        run: go build -ldflags "-H windowsgui -s -w -X main.version=$V" -o CaptaiServer.exe .
         env:
           CGO_ENABLED: "1"
       - name: Anexar na release
-        run: gh release upload "${{ github.event.release.tag_name }}" ServidorRTMP-OBS.exe --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" CaptaiServer.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -70,9 +70,9 @@ jobs:
       - name: Compilar
         run: |
           TAG="${{ github.event.release.tag_name }}"
-          go build -ldflags "-s -w -X main.version=${TAG#v}" -o servidor-rtmp-obs .
-          tar czf servidor-rtmp-obs-linux-amd64.tar.gz servidor-rtmp-obs README.md LICENSE
+          go build -ldflags "-s -w -X main.version=${TAG#v}" -o captai-server .
+          tar czf captai-server-linux-amd64.tar.gz captai-server README.md LICENSE
       - name: Anexar na release
-        run: gh release upload "${{ github.event.release.tag_name }}" servidor-rtmp-obs-linux-amd64.tar.gz --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" captai-server-linux-amd64.tar.gz --clobber
         env:
           GH_TOKEN: ${{ github.token }}

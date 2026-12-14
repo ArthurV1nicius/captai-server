@@ -10,10 +10,11 @@ import (
 )
 
 const (
-	instanceMutex = `Local\ServidorRTMP-OBS`
-	instanceEvent = `Local\ServidorRTMP-OBS-mostrar`
+	instanceMutex = `Local\CaptaiServer`
+	instanceEvent = `Local\CaptaiServer-mostrar`
 	runKey        = `Software\Microsoft\Windows\CurrentVersion\Run`
-	runValue      = "ServidorRTMP-OBS"
+	runValue      = "CaptaiServer"
+	oldRunValue   = "ServidorRTMP-OBS" // nome antigo do programa
 )
 
 // singleInstance garante uma cópia só do programa com janela. Se já houver
@@ -87,11 +88,17 @@ func setAutostart(on bool) error {
 	return k.SetStringValue(runValue, `"`+exe+`" --minimizado`)
 }
 
-// fixAutostartPath: se o .exe mudou de pasta, atualiza o "Iniciar com o
-// Windows" para o caminho novo.
+// fixAutostartPath: se o .exe mudou de pasta (ou o "Iniciar com o Windows"
+// foi ligado com o nome antigo do programa), atualiza para o caminho atual.
 func fixAutostartPath() {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
+		return
+	}
+	if _, _, err := k.GetStringValue(oldRunValue); err == nil {
+		k.DeleteValue(oldRunValue)
+		k.Close()
+		setAutostart(true)
 		return
 	}
 	v, _, err := k.GetStringValue(runValue)

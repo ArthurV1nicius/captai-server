@@ -13,7 +13,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/netinfo"
+	"github.com/ArthurV1nicius/captai-server/internal/netinfo"
 )
 
 var (
@@ -69,7 +69,7 @@ func (u *UI) copy(text string) {
 
 func newUI(a *App, fa fyne.App) *UI {
 	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}, asking: map[string]func(){}}
-	u.w = fa.NewWindow("Servidor RTMP → OBS")
+	u.w = fa.NewWindow("CaptaíServer")
 	u.w.Resize(fyne.NewSize(1100, 720))
 
 	// ---------- tutorial ----------

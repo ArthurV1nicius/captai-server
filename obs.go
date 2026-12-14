@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/obsws"
+	"github.com/ArthurV1nicius/captai-server/internal/obsws"
 )
 
 // OBSStatus é o estado da conexão com o OBS, para a interface.

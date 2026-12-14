@@ -117,7 +117,7 @@ func fixFirewall() error {
 		}
 	}
 	args := fmt.Sprintf(`/c netsh advfirewall firewall delete rule name=all dir=in program="%s" & `+
-		`netsh advfirewall firewall add rule name="Servidor RTMP para OBS" dir=in action=allow protocol=TCP `+
+		`netsh advfirewall firewall add rule name="CaptaíServer" dir=in action=allow protocol=TCP `+
 		`program="%s" enable=yes profile=%s`, exe, exe, strings.Join(list, ","))
 	return windows.ShellExecute(0, windows.StringToUTF16Ptr("runas"), windows.StringToUTF16Ptr("cmd.exe"),
 		windows.StringToUTF16Ptr(args), nil, windows.SW_HIDE)

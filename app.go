@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+	"github.com/ArthurV1nicius/captai-server/internal/config"
+	"github.com/ArthurV1nicius/captai-server/internal/rtmp"
 )
 
 // App junta o servidor RTMP, o OBS e as configurações. A interface só lê daqui.
@@ -57,7 +57,7 @@ func NewApp(cfg config.Config) *App {
 
 // Start abre a porta e começa a procurar o OBS.
 func (a *App) Start() {
-	a.logf("Servidor RTMP → OBS v%s", version)
+	a.logf("CaptaíServer v%s", version)
 	a.listen(a.Config().Port)
 	go a.obs.Run()
 	go a.autoLoop()

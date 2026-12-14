@@ -1,4 +1,4 @@
 *.exe
-/servidor-rtmp-obs
+/captai-server
 /dist/
 *.tmp

@@ -13,7 +13,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+	"github.com/ArthurV1nicius/captai-server/internal/rtmp"
 )
 
 type devRow struct {

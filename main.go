@@ -1,4 +1,4 @@
-// Servidor RTMP → OBS: recebe vídeo de drones DJI, celulares e outros
+// CaptaíServer (servidor RTMP para OBS): recebe vídeo de drones DJI, celulares e outros
 // aparelhos RTMP e entrega ao OBS Studio com o menor atraso possível.
 package main
 
@@ -14,8 +14,8 @@ import (
 	"fyne.io/fyne/v2"
 	fyneapp "fyne.io/fyne/v2/app"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/netinfo"
+	"github.com/ArthurV1nicius/captai-server/internal/config"
+	"github.com/ArthurV1nicius/captai-server/internal/netinfo"
 )
 
 //go:embed Icon.png
@@ -53,7 +53,7 @@ func main() {
 		return
 	}
 
-	fa := fyneapp.NewWithID("io.github.arthurv1nicius.servidor-rtmp-obs")
+	fa := fyneapp.NewWithID("io.github.arthurv1nicius.captai-server")
 	fa.SetIcon(fyne.NewStaticResource("Icon.png", iconPNG))
 	u := newUI(a, fa)
 	u.showReq = showReq

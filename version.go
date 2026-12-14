@@ -14,7 +14,7 @@ import (
 // pelo nome da tag: go build -ldflags "-X main.version=1.2.3".
 var version = "1.1.0"
 
-const releasesAPI = "https://api.github.com/repos/ArthurV1nicius/servidor-rtmp-obs/releases/latest"
+const releasesAPI = "https://api.github.com/repos/ArthurV1nicius/captai-server/releases/latest"
 
 // releaseInfo é a última versão publicada no GitHub.
 type releaseInfo struct {
@@ -29,7 +29,7 @@ func latestRelease(ctx context.Context) (releaseInfo, error) {
 		return releaseInfo{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "servidor-rtmp-obs/"+version)
+	req.Header.Set("User-Agent", "captai-server/"+version)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return releaseInfo{}, err

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+	"github.com/ArthurV1nicius/captai-server/internal/rtmp"
 )
 
 // run alimenta o tracker com 250 ms por passo.

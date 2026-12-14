@@ -1,4 +1,4 @@
-module github.com/ArthurV1nicius/servidor-rtmp-obs
+module github.com/ArthurV1nicius/captai-server
 
 go 1.27.4
 

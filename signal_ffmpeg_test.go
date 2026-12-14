@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+	"github.com/ArthurV1nicius/captai-server/internal/rtmp"
 )
 
 // TestSinalComFFmpeg: uma transmissão boa (FFmpeg na mesma máquina) não pode

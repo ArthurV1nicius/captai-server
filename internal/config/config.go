@@ -32,18 +32,33 @@ func Default() Config {
 }
 
 // Path devolve o caminho do arquivo de configuração.
-func Path() string {
+func Path() string { return pathIn("captai-server") }
+
+// oldPath é onde as versões antigas (nome "Servidor RTMP → OBS") salvavam.
+func oldPath() string { return pathIn("servidor-rtmp-obs") }
+
+func pathIn(folder string) string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = "."
 	}
-	return filepath.Join(dir, "servidor-rtmp-obs", "config.json")
+	return filepath.Join(dir, folder, "config.json")
 }
 
 // Load lê o arquivo; se não existir ou estiver inválido, usa o padrão.
+// Na primeira vez com o nome novo, traz as configurações da pasta antiga
+// (a pasta antiga fica como estava).
 func Load() Config {
 	c := Default()
 	b, err := os.ReadFile(Path())
+	if os.IsNotExist(err) {
+		if old, err2 := os.ReadFile(oldPath()); err2 == nil {
+			b, err = old, nil
+			if os.MkdirAll(filepath.Dir(Path()), 0o755) == nil {
+				_ = os.WriteFile(Path(), old, 0o644)
+			}
+		}
+	}
 	if err == nil {
 		_ = json.Unmarshal(b, &c)
 	}

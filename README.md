@@ -1,4 +1,6 @@
-# Servidor RTMP → OBS
+# CaptaíServer
+
+**Servidor RTMP para OBS.**
 
 Recebe o vídeo de **drones DJI, celulares ou qualquer aparelho RTMP** e entrega ao **OBS Studio**
 com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
@@ -11,8 +13,8 @@ com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 
 ![Janela do programa com um aparelho conectado](docs/tela-principal.png)
 
-**Download:** na página de [Releases](https://github.com/ArthurV1nicius/servidor-rtmp-obs/releases/latest),
-baixe o `ServidorRTMP-OBS.exe` (Windows) ou o `servidor-rtmp-obs-linux-amd64.tar.gz` (Linux).
+**Download:** na página de [Releases](https://github.com/ArthurV1nicius/captai-server/releases/latest),
+baixe o `CaptaiServer.exe` (Windows) ou o `captai-server-linux-amd64.tar.gz` (Linux).
 
 ## Como usar
 
@@ -141,8 +143,9 @@ Ficam em **Configurações** e são lembradas na próxima vez:
 Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só traz a janela que já está
 aberta para a frente, em vez de abrir uma segunda cópia.
 
-Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
-`~/.config/servidor-rtmp-obs/config.json` (Linux).
+Arquivo: `%APPDATA%\captai-server\config.json` (Windows) ou
+`~/.config/captai-server/config.json` (Linux). Quem usava a versão com o nome antigo
+("Servidor RTMP → OBS") tem as configurações trazidas sozinhas na primeira vez.
 
 O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil para descobrir problemas.
 
@@ -178,7 +181,7 @@ Precisa do **Go 1.24+**. A janela usa o [Fyne](https://fyne.io), que precisa de 
 Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e rode:
 
 ```powershell
-go build -ldflags "-H windowsgui -s -w" -o servidor-rtmp-obs.exe .
+go build -ldflags "-H windowsgui -s -w" -o CaptaiServer.exe .
 ```
 
 O ícone e as informações de versão do `.exe` vêm do arquivo `rsrc_windows_amd64.syso`, que o Go
@@ -199,14 +202,14 @@ Instale os pacotes de desenvolvimento de OpenGL/X11 (Debian/Ubuntu:
 `sudo apt install gcc libgl1-mesa-dev xorg-dev`) e rode:
 
 ```sh
-go build -ldflags "-s -w" -o servidor-rtmp-obs .
+go build -ldflags "-s -w" -o captai-server .
 ```
 
 Para executar, não precisa de nada além do ambiente gráfico.
 
 ### Sem janela
 
-`servidor-rtmp-obs --sem-janela` roda só o servidor e mostra o estado no terminal (útil em servidores
+`captai-server --sem-janela` roda só o servidor e mostra o estado no terminal (útil em servidores
 ou para testes). `--porta 1936` troca a porta.
 
 ## Testes

@@ -97,7 +97,7 @@ func (u *UI) showFirewallHelp() {
 		"**Liberar o programa no Firewall**\n\n" +
 			"1. Abra o **Iniciar**, digite **Firewall** e abra **Permitir um aplicativo pelo Firewall do Windows**.\n" +
 			"2. Clique em **Alterar configurações**.\n" +
-			"3. Procure **Servidor RTMP para OBS** (ou **ServidorRTMP-OBS**) e marque **Privada** (e **Pública**, " +
+			"3. Procure **CaptaíServer** (ou **CaptaiServer**) e marque **Privada** (e **Pública**, " +
 			"se a rede estiver como Pública). Se houver mais de um, marque todos.\n" +
 			"4. Se ele não estiver na lista: **Permitir outro aplicativo… → Procurar…** e escolha o arquivo abaixo.\n" +
 			"5. Clique em **OK**.\n\n" +

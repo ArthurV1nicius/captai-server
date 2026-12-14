@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/rtmp"
+	"github.com/ArthurV1nicius/captai-server/internal/rtmp"
 )
 
 // Critérios de "conexão instável" (Wi-Fi do aparelho ruim).

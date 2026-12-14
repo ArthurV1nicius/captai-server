@@ -11,8 +11,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/obsws"
+	"github.com/ArthurV1nicius/captai-server/internal/config"
+	"github.com/ArthurV1nicius/captai-server/internal/obsws"
 )
 
 // fakeOBS imita o obs-websocket v5 só no que o programa usa.

@@ -17,7 +17,7 @@ func (u *UI) setupTray() bool {
 	desk.SetSystemTrayIcon(u.fa.Icon())
 	quit := fyne.NewMenuItem("Sair", u.quit)
 	quit.IsQuit = true
-	desk.SetSystemTrayMenu(fyne.NewMenu("Servidor RTMP → OBS",
+	desk.SetSystemTrayMenu(fyne.NewMenu("CaptaíServer",
 		fyne.NewMenuItem("Abrir", u.showWindow),
 		fyne.NewMenuItemSeparator(),
 		quit,
@@ -37,7 +37,7 @@ func (u *UI) closeWindow() {
 	u.w.Hide()
 	if !u.trayHintShown {
 		u.trayHintShown = true
-		u.fa.SendNotification(fyne.NewNotification("Servidor RTMP → OBS continua rodando",
+		u.fa.SendNotification(fyne.NewNotification("CaptaíServer continua rodando",
 			"Os aparelhos continuam conectando. Para abrir, clique no ícone perto do relógio; para fechar, clique com o botão direito nele e escolha Sair."))
 	}
 }

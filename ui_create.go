@@ -12,7 +12,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/ArthurV1nicius/servidor-rtmp-obs/internal/config"
+	"github.com/ArthurV1nicius/captai-server/internal/config"
 )
 
 // followScenes mantém a lista de cenas do seletor em dia com o OBS enquanto
