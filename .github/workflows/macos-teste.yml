@@ -1,19 +1,20 @@
-# Teste do programa num Mac do GitHub, com capturas de tela.
+# Teste do programa num Mac do GitHub.
 #
 # Roda só quando pedido: aba Actions → "Teste no macOS" → Run workflow.
-# No fim, em "Artifacts", ficam as capturas de tela e o CaptaiServer-macos.zip.
-# Roda no Mac Intel e sem FFmpeg: a fila do Apple Silicon vivia sem máquina
-# livre, e no Intel o Homebrew compila o FFmpeg do zero (quase uma hora).
+# No fim, em "Artifacts", fica o CaptaiServer-macos.zip.
+#
+# Os Macs do GitHub são máquinas virtuais sem placa de vídeo: o Fyne não
+# consegue abrir a janela lá ("NSGL: Failed to find a suitable pixel format").
+# Por isso o teste roda o programa sem janela (--sem-janela) e confere se o
+# servidor RTMP abre a porta. A janela só dá para ver num Mac de verdade.
 name: Teste no macOS
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main-obkka5] # TEMPORÁRIO: só para o primeiro teste
 
 jobs:
   macos:
-    runs-on: macos-15-intel # fila do Mac Intel (a do Apple Silicon estava sem máquina livre)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -21,7 +22,7 @@ jobs:
           go-version-file: go.mod
       - name: go vet
         run: go vet ./...
-      - name: Testes (os que usam FFmpeg são pulados aqui; já passaram no Mac Apple Silicon)
+      - name: Testes (os que usam FFmpeg são pulados se ele não estiver instalado)
         run: go test ./...
       - name: Montar o CaptaiServer.app (Intel + Apple Silicon)
         run: |
@@ -29,40 +30,17 @@ jobs:
           scripts/macos-app.sh "$V"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Abrir o programa e conectar um aparelho de teste
+      - name: Programa sem janela abre a porta 1935
         run: |
-          set +e
-          mkdir capturas
-          ./CaptaiServer.app/Contents/MacOS/CaptaiServer > app.log 2>&1 &
+          ./CaptaiServer.app/Contents/MacOS/CaptaiServer --sem-janela > app.log 2>&1 &
           PID=$!
-          sleep 10
-          if kill -0 $PID; then echo "programa aberto"; else wait $PID; echo "programa fechou, código $?"; fi
-          screencapture -x capturas/1-programa-aberto.png
-          sleep 5
-          screencapture -x capturas/2-cinco-segundos-depois.png
-          echo "----- saída do programa -----"
+          ok=0
+          for i in $(seq 1 20); do nc -z 127.0.0.1 1935 && ok=1 && break; sleep 1; done
+          kill $PID || true
           cat app.log
-          echo "----- relatórios de travamento -----"
-          ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i captai | head -3 | while read f; do
-            head -80 ~/Library/Logs/DiagnosticReports/"$f"
-          done
-          kill -0 $PID
-      - name: Capturas no log (reduzidas, em base64)
-        if: always()
-        run: |
-          for f in capturas/*.png; do
-            [ -f "$f" ] || continue
-            sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null
-            echo "=====INICIO $(basename "${f%.png}").jpg"
-            base64 -i "${f%.png}.jpg" | fold -w 4000
-            echo "=====FIM"
-          done
-      - name: Guardar capturas e o .zip
-        if: always()
+          [ $ok = 1 ]
+      - name: Guardar o .zip
         uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: |
-            capturas/
-            app.log
-            CaptaiServer-macos.zip
+          path: CaptaiServer-macos.zip

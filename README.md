@@ -9,13 +9,18 @@ com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 - A janela mostra o tutorial, a lista de aparelhos conectados, o **atraso** de cada um e um botão
   **Ir para o ao vivo**.
 - Não decodifica vídeo: só recebe e repassa pacotes. Usa CPU e RAM quase nulas.
-- Windows, Linux e macOS (Intel e Apple Silicon). No Windows é só executar o `.exe`, sem instalar nada.
+- Windows, Linux e macOS (Intel e Apple Silicon, **experimental**). No Windows é só executar o `.exe`, sem instalar nada.
 
 ![Janela do programa com um aparelho conectado](docs/tela-principal.png)
 
 **Download:** na página de [Releases](https://github.com/ArthurV1nicius/captai-server/releases/latest),
 baixe o `CaptaiServer.exe` (Windows), o `captai-server-linux-amd64.tar.gz` (Linux) ou o
 `CaptaiServer-macos.zip` (macOS 12 ou mais novo, Intel e Apple Silicon).
+
+> **macOS é experimental.** O programa compila e passa nos testes num Mac (servidor RTMP e comunicação com
+> o OBS), e o servidor funciona, mas a janela ainda não foi vista num Mac de verdade: os Macs usados nos
+> testes automáticos não têm placa de vídeo para abri-la. Se você usar no Mac, conte como foi em
+> [Issues](https://github.com/ArthurV1nicius/captai-server/issues).
 
 **Primeira vez no macOS:** abra o `.zip` e arraste o **CaptaiServer** para a pasta **Aplicativos**. O
 programa não tem a assinatura paga da Apple, então na primeira vez o Mac diz que não pode verificá-lo.
@@ -181,8 +186,8 @@ Windows (com ícone e a versão da tag), o binário do Linux e o `.app` do macOS
 arquivo só, montado por [`scripts/macos-app.sh`](scripts/macos-app.sh)), e anexa os três na release. O andamento aparece
 na aba **Actions** do repositório. A cada envio para o `main`, o [`testes.yml`](.github/workflows/testes.yml)
 roda os testes no Linux. O [`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido
-(**Actions → Teste no macOS → Run workflow**): testa num Mac, abre o programa com um aparelho de teste e
-guarda capturas de tela em **Artifacts**.
+(**Actions → Teste no macOS → Run workflow**): roda os testes num Mac, monta o `.app` e confere se o
+servidor abre a porta (sem janela: os Macs do GitHub não têm placa de vídeo).
 
 ### À mão
 
