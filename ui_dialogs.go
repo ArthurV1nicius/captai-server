@@ -74,7 +74,7 @@ func (u *UI) showSettings() {
 	items := []*widget.FormItem{
 		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
 		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
-		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
+		{Text: "Pular quando o atraso passar de", Widget: limit, HintText: "Não aumenta nem diminui o atraso do vídeo. Só decide quando pular. O atraso que você vê no OBS inclui o do aparelho e o do Wi-Fi, que o programa não mede."},
 		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado. Só pergunta se nenhuma fonte do OBS já lê o aparelho."},
 		{Text: "Programa", Widget: program, HintText: "Na bandeja (perto do relógio): clique para abrir, botão direito → Sair para fechar."},
 		{Text: "Senha dos aparelhos", Widget: passwordBox, HintText: "Opcional. Com senha, o endereço do aparelho termina com ?senha=... e quem não souber não conecta."},
