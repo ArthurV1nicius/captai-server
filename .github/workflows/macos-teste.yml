@@ -18,7 +18,12 @@ jobs:
         with:
           go-version-file: go.mod
       - name: FFmpeg (aparelho de teste)
-        run: brew install ffmpeg
+        # versão pronta (estática) para Mac Intel: o Homebrew compila do zero no Intel e leva quase uma hora
+        run: |
+          curl -fsSL -o ffmpeg.zip https://evermeet.cx/ffmpeg/getrelease/zip
+          unzip -q ffmpeg.zip -d "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/ffmpeg" -version | head -1
       - name: go vet
         run: go vet ./...
       - name: Testes (servidor RTMP com FFmpeg e OBS falso)
