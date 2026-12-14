@@ -1,7 +1,9 @@
 package main
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -123,4 +125,71 @@ func TestSetasEEnterNosBotoes(t *testing.T) {
 		t.Fatal("sem foco", got)
 	}
 	send(fyne.KeySpace)
+}
+
+// Registro: só leitura, atualiza sozinho, Esc e clique fora fecham.
+func TestRegistro(t *testing.T) {
+	cfg := config.Default()
+	cfg.CheckUpdates = false
+	a := NewApp(cfg)
+	fa := test.NewApp()
+	u := newUI(a, fa)
+	u.w.Resize(fyne.NewSize(1100, 720))
+	c := u.w.Canvas()
+	a.logf("primeira linha")
+
+	u.showLog()
+	m := c.Overlays().Top().(*modalPanel)
+	var lv *logView
+	var walk func(o fyne.CanvasObject)
+	walk = func(o fyne.CanvasObject) {
+		if e, ok := o.(*logView); ok {
+			lv = e
+		}
+		if w, ok := o.(fyne.Widget); ok {
+			for _, x := range test.WidgetRenderer(w).Objects() {
+				walk(x)
+			}
+		}
+		if ct, ok := o.(*fyne.Container); ok {
+			for _, x := range ct.Objects {
+				walk(x)
+			}
+		}
+	}
+	walk(m)
+	before := lv.Text
+	c.Focus(lv)
+	test.Type(lv, "abc")
+	lv.TypedKey(&fyne.KeyEvent{Name: fyne.KeyBackspace})
+	lv.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	lv.TypedShortcut(&fyne.ShortcutPaste{Clipboard: fa.Clipboard()})
+	if lv.Text != before {
+		t.Fatalf("deu para escrever: %q", lv.Text)
+	}
+	if !lv.atEnd() {
+		t.Fatal("não abriu no final")
+	}
+
+	a.logf("segunda linha")
+	deadline := time.Now().Add(3 * time.Second)
+	for !strings.Contains(lv.Text, "segunda linha") {
+		if time.Now().After(deadline) {
+			t.Fatal("não atualizou sozinho")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !lv.atEnd() {
+		t.Fatal("não acompanhou o final")
+	}
+
+	lv.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if c.Overlays().Top() != nil || len(u.keyStack) != 0 {
+		t.Fatal("Esc não fechou")
+	}
+	u.showLog()
+	test.TapCanvas(c, fyne.NewPos(5, 5))
+	if c.Overlays().Top() != nil {
+		t.Fatal("clique fora não fechou")
+	}
 }

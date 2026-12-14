@@ -164,11 +164,12 @@ type modalPanel struct {
 	scroll    fyne.CanvasObject // a rolagem do corpo
 	body      fyne.CanvasObject // corpo, para calcular a altura que ele quer
 	width     float32
+	inset     inset // margem por dentro (panelInset por padrão)
 	onOutside func()
 }
 
 func newModalPanel(content, scroll, body fyne.CanvasObject, width float32, onOutside func()) *modalPanel {
-	m := &modalPanel{content: content, scroll: scroll, body: body, width: width, onOutside: onOutside}
+	m := &modalPanel{content: content, scroll: scroll, body: body, width: width, inset: panelInset(), onOutside: onOutside}
 	m.ExtendBaseWidget(m)
 	return m
 }
@@ -176,12 +177,17 @@ func newModalPanel(content, scroll, body fyne.CanvasObject, width float32, onOut
 // panelRect devolve a posição e o tamanho do painel para a janela de tamanho s.
 func (m *modalPanel) panelRect(s fyne.Size) (fyne.Position, fyne.Size) {
 	pad := theme.Padding() * 4
+	in := m.inset
 	min := m.content.MinSize()
-	// altura que o corpo quer sem rolagem: o que sobra do conteúdo + o corpo
-	want := min.Height - m.scroll.MinSize().Height + m.body.MinSize().Height
+	want := min.Height
+	if m.scroll != nil {
+		// altura que o corpo quer sem rolagem: o que sobra do conteúdo + o corpo
+		want = min.Height - m.scroll.MinSize().Height + m.body.MinSize().Height
+	}
 	w := fyne.Min(m.width, s.Width-2*pad)
-	h := fyne.Min(want+2*theme.Padding(), s.Height-2*pad)
-	w, h = fyne.Max(w, min.Width), fyne.Max(h, min.Height)
+	h := fyne.Min(want+in.top+in.bottom, s.Height-2*pad)
+	w = fyne.Max(w, min.Width+in.left+in.right)
+	h = fyne.Max(h, min.Height+in.top+in.bottom)
 	return fyne.NewPos((s.Width-w)/2, (s.Height-h)/2), fyne.NewSize(w, h)
 }
 
@@ -209,12 +215,23 @@ func (r *modalPanelRenderer) Layout(s fyne.Size) {
 	pos, size := r.m.panelRect(s)
 	r.bg.Move(pos)
 	r.bg.Resize(size)
-	p := theme.Padding()
-	r.m.content.Move(pos.Add(fyne.NewPos(p, p)))
-	r.m.content.Resize(size.Subtract(fyne.NewSize(2*p, 2*p)))
+	in := r.m.inset
+	r.m.content.Move(pos.Add(fyne.NewPos(in.left, in.top)))
+	r.m.content.Resize(size.Subtract(fyne.NewSize(in.left+in.right, in.top+in.bottom)))
 }
 
 func (r *modalPanelRenderer) MinSize() fyne.Size { return r.m.content.MinSize() }
+
+type inset struct{ left, top, right, bottom float32 }
+
+// panelInset é a margem por dentro do painel. Em cima e à esquerda os textos
+// (título, rótulos) já têm um espaço próprio; à direita e embaixo ficam campos
+// e botões, que não têm. Por isso a margem é maior nesses dois lados: assim a
+// borda parece igual nos quatro.
+func panelInset() inset {
+	p := theme.Padding()
+	return inset{left: p, top: p, right: p + theme.InnerPadding(), bottom: p + theme.InnerPadding()}
+}
 
 func (r *modalPanelRenderer) Refresh() {
 	r.dim.FillColor = theme.Color(theme.ColorNameShadow)
