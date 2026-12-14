@@ -101,6 +101,9 @@ func matchScore(name, query string) int {
 	return -1
 }
 
+// pickerRows é quantas cenas a lista mostra de uma vez (o resto rola).
+const pickerRows = 3
+
 func (p *scenePicker) allItems() []sceneItem {
 	var items []sceneItem
 	if p.current {
@@ -238,15 +241,20 @@ func (p *scenePicker) open(initial string) {
 	p.search.OnChanged = func(string) { p.refilter() }
 	p.refilter()
 
-	rowH := widget.NewLabel("X").MinSize().Height + theme.Padding()
+	// Altura para mostrar no máximo pickerRows cenas; as outras ficam na
+	// rolagem. No widget.List cada linha tem a altura do rótulo e as linhas
+	// são separadas por theme.Padding(); o Border põe mais um Padding entre a
+	// busca e a lista.
+	labelH := widget.NewLabel("X").MinSize().Height
+	pad := theme.Padding()
 	rows := len(p.allItems())
 	if rows < 1 {
 		rows = 1
 	}
-	h := p.search.MinSize().Height + float32(rows)*rowH + theme.Padding()*2
-	if h > 320 {
-		h = 320
+	if rows > pickerRows {
+		rows = pickerRows
 	}
+	h := p.search.MinSize().Height + pad + float32(rows)*labelH + float32(rows-1)*pad
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(p)
 	p.pop.ShowAtPosition(pos)
 	p.pop.Resize(fyne.NewSize(p.Size().Width, h))
