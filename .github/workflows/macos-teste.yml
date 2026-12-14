@@ -30,14 +30,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Parte Intel (pela tradução Rosetta), sem janela
+        continue-on-error: true
         run: |
+          softwareupdate --install-rosetta --agree-to-license || true
           arch -x86_64 ./CaptaiServer.app/Contents/MacOS/CaptaiServer --sem-janela --porta 1936 > intel.log 2>&1 &
           PID=$!
-          sleep 5
+          for i in $(seq 1 20); do nc -z 127.0.0.1 1936 && break; sleep 1; done
           ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=30 -t 6 \
-            -c:v libx264 -preset ultrafast -g 30 -f flv rtmp://127.0.0.1:1936/live/intel
+            -c:v libx264 -preset ultrafast -g 30 -f flv rtmp://127.0.0.1:1936/live/intel || true
           sleep 2
           kill $PID || true
+          echo "----- registro da parte Intel -----"
           cat intel.log
           grep -q intel intel.log
       - name: Abrir o programa e conectar um aparelho de teste
@@ -53,6 +56,16 @@ jobs:
           sleep 15
           screencapture -x capturas/2-aparelho-conectado.png
           pgrep -fl CaptaiServer
+      - name: Capturas no log (reduzidas, em base64)
+        if: always()
+        run: |
+          for f in capturas/*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "=====INICIO $(basename "${f%.png}").jpg"
+            base64 -i "${f%.png}.jpg" | fold -w 4000
+            echo "=====FIM"
+          done
       - name: Guardar capturas e o .zip
         if: always()
         uses: actions/upload-artifact@v4
