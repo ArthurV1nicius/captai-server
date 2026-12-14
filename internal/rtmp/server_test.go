@@ -236,3 +236,46 @@ func TestSlowReaderAndGoLive(t *testing.T) {
 		t.Errorf("fila não recomeçou com headers + quadro-chave: %+v", first)
 	}
 }
+
+func TestStreamPassword(t *testing.T) {
+	cases := []struct{ app, tc, name, want string }{
+		{"live", "rtmp://1.2.3.4/live", "drone?senha=abc", "abc"},
+		{"live?senha=xyz", "rtmp://1.2.3.4/live?senha=xyz", "drone", "xyz"},
+		{"live", "rtmp://1.2.3.4/live", "drone?key=k1&x=2", "k1"},
+		{"live", "rtmp://1.2.3.4/live", "drone", ""},
+	}
+	for _, c := range cases {
+		if got := streamPassword(c.app, c.tc, c.name); got != c.want {
+			t.Errorf("streamPassword(%q,%q,%q) = %q, queria %q", c.app, c.tc, c.name, got, c.want)
+		}
+	}
+	if got := streamName("live", "drone?senha=abc"); got != "drone" {
+		t.Errorf("streamName com senha = %q", got)
+	}
+}
+
+func TestPasswordWithFFmpeg(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg não encontrado")
+	}
+	srv, port := startTestServer(t)
+	srv.SetPassword("abc123")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if out, err := publisher(ctx, port, "drone", 2).CombinedOutput(); err == nil {
+		t.Errorf("sem senha deveria ser recusado; saída: %s", out)
+	}
+	if out, err := publisher(ctx, port, "drone?senha=errada", 2).CombinedOutput(); err == nil {
+		t.Errorf("senha errada deveria ser recusada; saída: %s", out)
+	}
+	pub := publisher(ctx, port, "drone?senha=abc123", 3)
+	if err := pub.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if snap := srv.Hub().Snapshot(); len(snap) != 1 || snap[0].Name != "drone" {
+		t.Errorf("com a senha certa deveria conectar como \"drone\": %+v", snap)
+	}
+	pub.Wait()
+}

@@ -50,7 +50,7 @@ func runConsole(a *App) {
 		os.Exit(1)
 	}
 	for _, ip := range netinfo.LocalIPs() {
-		fmt.Printf("Aparelho: rtmp://%s:%d/live/nome-do-dispositivo\n", ip, a.Config().Port)
+		fmt.Printf("Aparelho: %s\n", a.DeviceURL(ip, "nome-do-dispositivo"))
 	}
 	fmt.Printf("OBS:      %s\n\n", a.OBSURL("<nome>"))
 	sig := make(chan os.Signal, 1)

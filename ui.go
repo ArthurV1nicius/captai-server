@@ -50,10 +50,10 @@ type UI struct {
 	fwLabel     *widget.Label
 	fwBox       *fyne.Container
 	fwFixBtn    *widget.Button
-	fwMsg       string          // aviso do Firewall mostrado agora ("" = nenhum)
-	fwDismissed string          // aviso que a pessoa fechou (volta se mudar)
-	fwKick      chan struct{}   // pede uma verificação do Firewall já
-	asking      map[string]bool // aparelhos com a pergunta "criar fonte?" aberta
+	fwMsg       string            // aviso do Firewall mostrado agora ("" = nenhum)
+	fwDismissed string            // aviso que a pessoa fechou (volta se mudar)
+	fwKick      chan struct{}     // pede uma verificação do Firewall já
+	asking      map[string]func() // pergunta "criar fonte?" aberta por aparelho → fecha ela
 }
 
 func (u *UI) copy(text string) {
@@ -61,7 +61,7 @@ func (u *UI) copy(text string) {
 }
 
 func newUI(a *App, fa fyne.App) *UI {
-	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}, asking: map[string]bool{}}
+	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}, asking: map[string]func(){}}
 	u.w = fa.NewWindow("Servidor RTMP → OBS")
 	u.w.Resize(fyne.NewSize(1100, 720))
 
@@ -154,6 +154,9 @@ func newUI(a *App, fa fyne.App) *UI {
 	a.OnAskCreate = func(name string) {
 		fyne.Do(func() { u.askCreate(name) })
 	}
+	a.OnDisconnect = func(name string) {
+		fyne.Do(func() { u.closeAsk(name) })
+	}
 	u.refreshTutorial(true)
 	u.refresh(a.hub.Snapshot())
 	return u
@@ -183,7 +186,7 @@ func (u *UI) refreshTutorial(force bool) {
 		u.addrBox.Add(widget.NewLabel("Nenhuma rede encontrada. Conecte o PC ao Wi-Fi ou ao cabo de rede."))
 	}
 	for _, ip := range ips {
-		addr := fmt.Sprintf("rtmp://%s:%d/live/nome-do-dispositivo", ip, port)
+		addr := u.app.DeviceURL(ip, "nome-do-dispositivo")
 		l := widget.NewLabelWithStyle(addr, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 		l.Selectable = true
 		btn := widget.NewButtonWithIcon("Copiar", theme.ContentCopyIcon(), func() { u.copy(addr) })

@@ -45,10 +45,10 @@ func (u *UI) askCreate(name string) { u.openCreate(name, true) }
 
 // openCreate abre a janela de criação, uma por aparelho de cada vez.
 func (u *UI) openCreate(name string, auto bool) {
-	if u.asking[name] || !u.app.obs.Connected() {
+	if u.asking[name] != nil || !u.app.obs.Connected() {
 		return
 	}
-	u.asking[name] = true
+	u.asking[name] = func() {}
 	// Programa minimizado ou atrás de outra janela: janelinha própria no
 	// centro da tela. Programa em primeiro plano: dentro da janela dele,
 	// com o fundo escurecido.
@@ -57,7 +57,17 @@ func (u *UI) openCreate(name string, auto bool) {
 		return
 	}
 	d := u.showCreateDialog(name, auto)
+	u.asking[name] = d.Hide
 	d.SetOnClosed(func() { delete(u.asking, name) })
+}
+
+// closeAsk fecha a pergunta de criação do aparelho, se estiver aberta (ele
+// desconectou). Uma confirmação "Fonte criada" já na tela não é fechada.
+func (u *UI) closeAsk(name string) {
+	if f := u.asking[name]; f != nil {
+		u.app.logf("%q desconectou: pergunta de criar a fonte fechada", name)
+		f()
+	}
 }
 
 // showCreateWindow é a pergunta "criar fonte?" quando um aparelho conecta.
@@ -90,7 +100,8 @@ func (u *UI) showCreateWindow(name string) {
 					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), w)
 					return
 				}
-				// confirmação na própria janela
+				// confirmação na própria janela (não fecha mais se o aparelho cair)
+				u.asking[name] = func() {}
 				title, body := createdInfo(src, scene, muted, created)
 				w.SetTitle(title)
 				ok := widget.NewButton("OK", func() { w.Close() })
@@ -114,6 +125,7 @@ func (u *UI) showCreateWindow(name string) {
 
 	stop := make(chan struct{})
 	u.followScenesUntil(opts.picker, stop)
+	u.asking[name] = w.Close
 	w.SetOnClosed(func() {
 		close(stop)
 		delete(u.asking, name)

@@ -15,13 +15,20 @@ type Config struct {
 	AutoLiveThreshold float64 `json:"auto_live_threshold_s"`
 
 	AutoCreate bool   `json:"auto_create_obs_source"`
-	Scene      string `json:"obs_scene"` // vazio = cena atual
+	Scene      string `json:"obs_scene"`      // vazio = cena atual
 	MuteAudio  bool   `json:"obs_mute_audio"` // fonte nova começa com o áudio mudo
+
+	// DevicePassword, se não for vazia, é exigida dos aparelhos no endereço:
+	// rtmp://IP:1935/live/nome?senha=...
+	DevicePassword string `json:"device_password"`
+
+	CloseToTray  bool `json:"close_to_tray"` // fechar a janela deixa o programa na bandeja
+	CheckUpdates bool `json:"check_updates"` // procurar versão nova no GitHub ao abrir
 }
 
 // Default devolve as configurações padrão.
 func Default() Config {
-	return Config{Port: 1935, AutoLiveThreshold: 3}
+	return Config{Port: 1935, AutoLiveThreshold: 3, CloseToTray: true, CheckUpdates: true}
 }
 
 // Path devolve o caminho do arquivo de configuração.

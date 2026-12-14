@@ -15,9 +15,25 @@ type Server struct {
 	// Logf recebe mensagens de log. Opcional.
 	Logf func(format string, args ...any)
 
-	mu    sync.Mutex
-	ln    net.Listener
-	conns map[*conn]struct{}
+	mu       sync.Mutex
+	ln       net.Listener
+	conns    map[*conn]struct{}
+	password string
+}
+
+// SetPassword define a senha exigida de quem publica (vazio = sem senha).
+// Ela vai no endereço do aparelho: rtmp://IP:1935/live/nome?senha=...
+// (também aceita chave=, key= e pass=). Quem só lê (o OBS) não precisa dela.
+func (s *Server) SetPassword(p string) {
+	s.mu.Lock()
+	s.password = p
+	s.mu.Unlock()
+}
+
+func (s *Server) passwordOK(given string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.password == "" || given == s.password
 }
 
 // NewServer cria um servidor ligado ao hub.

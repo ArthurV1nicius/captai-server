@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ type conn struct {
 	cw  *chunkWriter
 
 	app            string
+	tcURL          string
 	objectEncoding float64
 
 	ackWindow uint32
@@ -204,6 +206,28 @@ func (c *conn) handle(m *Message) error {
 }
 
 // streamName extrai o nome do stream (sem parâmetros de consulta).
+// streamPassword acha a senha no endereço: no nome do stream
+// ("nome?senha=x") ou no app ("live?senha=x"), que é onde os aparelhos
+// costumam pôr o que vem depois do "?".
+func streamPassword(app, tcURL, name string) string {
+	for _, s := range []string{name, app, tcURL} {
+		i := strings.Index(s, "?")
+		if i < 0 {
+			continue
+		}
+		q, err := url.ParseQuery(s[i+1:])
+		if err != nil {
+			continue
+		}
+		for _, k := range []string{"senha", "chave", "key", "pass", "password"} {
+			if v := q.Get(k); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
 func streamName(app, name string) string {
 	if i := strings.IndexAny(name, "?"); i >= 0 {
 		name = name[:i]
@@ -243,6 +267,7 @@ func (c *conn) command(m *Message, payload []byte) error {
 	case "connect":
 		obj := asMap(arg(2))
 		c.app = asString(obj["app"])
+		c.tcURL = asString(obj["tcUrl"])
 		c.objectEncoding, _ = asNumber(obj["objectEncoding"])
 		if err := c.sendControl(msgWindowAckSize, windowAckSize); err != nil {
 			return err
@@ -287,6 +312,15 @@ func (c *conn) command(m *Message, payload []byte) error {
 		name := streamName(c.app, asString(arg(3)))
 		if name == "" {
 			_ = c.sendStatus(m.StreamID, "error", "NetStream.Publish.BadName", "Nome vazio.")
+			return errClose
+		}
+		if !c.srv.passwordOK(streamPassword(c.app, c.tcURL, asString(arg(3)))) {
+			c.logf("recusado: %q tentou publicar sem a senha certa", name)
+			c.srv.hub.emit(Event{Kind: EventRejected, Name: name, Addr: c.remote,
+				Msg: fmt.Sprintf("O aparelho %s tentou conectar como \"%s\" sem a senha certa. "+
+					"Confira o endereço no aparelho (deve terminar com ?senha=...).", hostOf(c.remote), name)})
+			_ = c.sendStatus(m.StreamID, "error", "NetStream.Publish.BadName", "Senha errada.")
+			time.Sleep(200 * time.Millisecond)
 			return errClose
 		}
 		s, id, err := c.srv.hub.publish(name, c.remote)

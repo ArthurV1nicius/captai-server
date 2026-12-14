@@ -51,7 +51,8 @@ WebSocket → Ativar servidor WebSocket**), o programa:
   se ele estiver em primeiro plano, ou numa janelinha própria no
   centro da tela (mesmo com o programa minimizado)
   e vem com a última cena e a última opção de áudio usadas. "Agora não" só pergunta de novo quando o
-  aparelho reconectar; o botão **Criar no OBS** continua disponível;
+  aparelho reconectar; o botão **Criar no OBS** continua disponível. Se o aparelho desconectar com a
+  pergunta aberta, ela fecha sozinha;
 - reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.
 
 A porta e a senha são lidas das configurações do próprio OBS, no mesmo PC. A fonte nunca é apagada quando
@@ -117,7 +118,11 @@ Ficam em **Configurações** e são lembradas na próxima vez:
 - **Porta** (padrão 1935);
 - **Pulo automático para o ao vivo** e o limite (desligado por padrão);
 - **Perguntar se quer criar a fonte no OBS** quando um aparelho conectar (desligado por padrão). A cena e o
-  áudio são escolhidos na pergunta, e a última escolha é lembrada.
+  áudio são escolhidos na pergunta, e a última escolha é lembrada;
+- **Senha dos aparelhos** (vazia por padrão). Com senha, o endereço do aparelho fica
+  `rtmp://IP:1935/live/nome?senha=...` (o programa já mostra o endereço completo) e quem não souber a
+  senha não conecta: útil em eventos com Wi-Fi compartilhado. O OBS continua lendo sem senha, pelo
+  `127.0.0.1`. Também são aceitos `chave=` e `key=` no lugar de `senha=`.
 
 Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
 `~/.config/servidor-rtmp-obs/config.json` (Linux).

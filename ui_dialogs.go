@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"strconv"
 	"strings"
@@ -45,11 +46,26 @@ func (u *UI) showSettings() {
 	autoCreate := widget.NewCheck("Perguntar se quer criar a fonte no OBS quando um aparelho conectar", nil)
 	autoCreate.SetChecked(cfg.AutoCreate)
 
+	password := widget.NewEntry()
+	password.SetPlaceHolder("sem senha")
+	password.SetText(cfg.DevicePassword)
+	password.Validator = func(s string) error {
+		for _, r := range s {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return fmt.Errorf("use só letras sem acento, números, - ou _")
+			}
+		}
+		return nil
+	}
+	genPassword := widget.NewButton("Gerar", func() { password.SetText(randomPassword()) })
+	passwordBox := container.NewBorder(nil, nil, nil, genPassword, password)
+
 	items := []*widget.FormItem{
 		{Text: "Porta", Widget: port, HintText: "Padrão 1935. Mudar a porta muda os endereços."},
 		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
 		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
 		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado. Só pergunta se nenhuma fonte do OBS já lê o aparelho."},
+		{Text: "Senha dos aparelhos", Widget: passwordBox, HintText: "Opcional. Com senha, o endereço do aparelho termina com ?senha=... e quem não souber não conecta."},
 	}
 	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
 		if !ok {
@@ -62,6 +78,7 @@ func (u *UI) showSettings() {
 			nc.AutoLiveThreshold = v
 		}
 		nc.AutoCreate = autoCreate.Checked
+		nc.DevicePassword = strings.TrimSpace(password.Text)
 		if err := u.app.SetConfig(nc); err != nil {
 			dialog.ShowError(err, u.w)
 		}
@@ -69,4 +86,17 @@ func (u *UI) showSettings() {
 	}, u.w)
 	d.Resize(fyne.NewSize(620, 0))
 	d.Show()
+}
+
+// randomPassword gera uma senha curta e fácil de digitar no aparelho.
+func randomPassword() string {
+	const chars = "abcdefghjkmnpqrstuvwxyz23456789" // sem letras que confundem (l, 1, o, 0, i)
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	for i := range b {
+		b[i] = chars[int(b[i])%len(chars)]
+	}
+	return string(b)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,7 @@ func NewApp(cfg config.Config) *App {
 	a := &App{cfg: cfg, hub: rtmp.NewHub(), auto: map[string]*autoState{}, stop: make(chan struct{})}
 	a.srv = rtmp.NewServer(a.hub)
 	a.srv.Logf = a.logf
+	a.srv.SetPassword(cfg.DevicePassword)
 	a.obs = NewOBSManager(a)
 	a.hub.OnEvent = a.onEvent
 	return a
@@ -134,6 +136,7 @@ func (a *App) SetConfig(c config.Config) error {
 	a.mu.Lock()
 	a.cfg = c
 	a.mu.Unlock()
+	a.srv.SetPassword(c.DevicePassword)
 	if c.AutoCreate && !old.AutoCreate {
 		go a.obs.EnsureAll()
 	}
@@ -185,6 +188,16 @@ func (a *App) onEvent(e rtmp.Event) {
 			f(e.Name)
 		}
 	}
+}
+
+// DeviceURL é o endereço para colocar no aparelho (com a senha, se houver).
+func (a *App) DeviceURL(ip, name string) string {
+	cfg := a.Config()
+	u := fmt.Sprintf("rtmp://%s:%d/live/%s", ip, cfg.Port, name)
+	if cfg.DevicePassword != "" {
+		u += "?senha=" + url.QueryEscape(cfg.DevicePassword)
+	}
+	return u
 }
 
 // OBSURL é o endereço que o OBS usa para ler o aparelho.
