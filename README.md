@@ -44,7 +44,7 @@ WebSocket → Ativar servidor WebSocket**), o programa:
 - mostra **OBS: conectado** na barra de baixo;
 - mostra em cada aparelho qual fonte do OBS lê o vídeo dele; se nenhuma lê (por exemplo, se a fonte foi
   apagada no OBS), aparece o botão **Criar no OBS**. Ele pergunta a cena (**Na cena atual** ou
-  **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se quer **Silenciar o áudio do aparelho** (marcado por padrão; a última escolha é lembrada), e cria a fonte `RTMP – <nome>` com as
+  **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se quer **Silenciar o áudio do aparelho** (desmarcado no começo; a última escolha é lembrada), e cria a fonte `RTMP – <nome>` com as
   configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
 - pode **perguntar** se você quer criar a fonte quando um aparelho conecta (em **Configurações**, desligado
   por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho, abre dentro da janela do programa
