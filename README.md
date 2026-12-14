@@ -80,7 +80,20 @@ ao vivo.
 
 O pulo é **manual** por padrão: num voo, um pulo automático no meio de uma tomada descartaria justamente
 a parte importante. Se nunca for usado, nenhum quadro é descartado. O pulo automático pode ser ligado
-em **Configurações** (limite de 2, 3, 5 ou 10 s, por 3 s seguidos).
+em **Configurações** (limite de 2, 3, 5 ou 10 s, por 3 s seguidos). Com o Wi-Fi oscilando, ele espera a
+conexão ficar estável por 3 s antes de pular, para pular uma vez só em vez de várias seguidas.
+
+### Conexão instável
+
+Quando o Wi-Fi do aparelho piora, o card mostra **Conexão instável** com o motivo:
+
+- o vídeo parou de chegar por mais de 1 s;
+- o atraso de entrada subiu mais de 0,5 s em poucos segundos;
+- a taxa de bits ficou abaixo de 25% do normal por 4 s (só quando o normal passa de 500 kb/s).
+
+O aviso fica mais 10 s depois que o sinal volta, e o card conta as falhas dos últimos 5 minutos. Tudo vai
+também para o **Registro**. Nos primeiros 10 s da conexão o atraso e a taxa não são avaliados (o aparelho
+costuma mandar uma rajada ao conectar).
 
 O atraso entre a câmera e o PC (link do drone e codificação no app DJI, ~0,5 s) acontece antes de o
 vídeo chegar ao PC e não pode ser medido pelo programa. Para medir o atraso total, filme com o drone

@@ -46,6 +46,7 @@ type StreamInfo struct {
 	OutDelay    time.Duration // maior fila entre os leitores
 	Readers     int
 	BitrateKbps float64
+	Idle        time.Duration // tempo desde o último pacote recebido do aparelho
 }
 
 // Delay é o maior dos dois atrasos.
@@ -286,6 +287,7 @@ type Stream struct {
 	delay      delayMeter
 	lastTs     uint32
 	bytesIn    uint64
+	lastRecv   time.Time
 	rateBytes  uint64
 	rateTime   time.Time
 	rateKbps   float64
@@ -295,6 +297,7 @@ func (s *Stream) onPacket(p *Packet) {
 	now := time.Now()
 	s.mu.Lock()
 	s.bytesIn += uint64(len(p.Payload))
+	s.lastRecv = now
 	switch p.Type {
 	case msgVideo:
 		vi := parseVideo(p.Payload)
@@ -354,6 +357,9 @@ func (s *Stream) snapshot(now time.Time) StreamInfo {
 	info := s.info
 	info.Name = s.name
 	info.InDelay = s.delay.value(now)
+	if !s.lastRecv.IsZero() {
+		info.Idle = now.Sub(s.lastRecv)
+	}
 	info.Readers = len(s.readers)
 	for r := range s.readers {
 		if ts, ok := r.oldestTs(); ok {

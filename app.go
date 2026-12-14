@@ -29,6 +29,9 @@ type App struct {
 	// a pergunta está ligada e nenhuma fonte do OBS lê o aparelho.
 	OnAskCreate func(name string)
 
+	// OnDisconnect é chamado (em outra goroutine) quando um aparelho desconecta.
+	OnDisconnect func(name string)
+
 	autoMu sync.Mutex
 	auto   map[string]*autoState
 	stop   chan struct{}
@@ -37,6 +40,7 @@ type App struct {
 type autoState struct {
 	overSince time.Time
 	lastJump  time.Time
+	signal    signalTracker
 }
 
 // NewApp cria e liga tudo.
@@ -177,6 +181,9 @@ func (a *App) onEvent(e rtmp.Event) {
 		a.autoMu.Lock()
 		delete(a.auto, e.Name)
 		a.autoMu.Unlock()
+		if f := a.OnDisconnect; f != nil {
+			f(e.Name)
+		}
 	}
 }
 
@@ -206,6 +213,23 @@ func (a *App) GoLive(name string) {
 	a.logf("%q: ir para o ao vivo (fila descartada)", name)
 }
 
+// Signal devolve a qualidade da conexão do aparelho.
+func (a *App) Signal(name string) SignalInfo {
+	a.autoMu.Lock()
+	defer a.autoMu.Unlock()
+	if st := a.auto[name]; st != nil {
+		return st.signal.info(time.Now())
+	}
+	return SignalInfo{}
+}
+
+// autoLoop acompanha os aparelhos a cada 250 ms: a qualidade da conexão
+// (aviso de sinal instável) e, se ligado, o "Ir para o ao vivo" automático.
+//
+// O ao vivo automático só age com o atraso acima do limite por 3 s seguidos
+// e com a conexão estável há pelo menos 3 s: com o Wi-Fi oscilando, pular na
+// hora faria a imagem "pular" várias vezes; ele espera o sinal firmar e pula
+// uma vez só. Entre dois pulos, pelo menos 10 s.
 func (a *App) autoLoop() {
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
@@ -216,9 +240,6 @@ func (a *App) autoLoop() {
 		case <-t.C:
 		}
 		cfg := a.Config()
-		if !cfg.AutoLive {
-			continue
-		}
 		limit := time.Duration(cfg.AutoLiveThreshold * float64(time.Second))
 		now := time.Now()
 		for _, s := range a.hub.Snapshot() {
@@ -228,12 +249,15 @@ func (a *App) autoLoop() {
 				st = &autoState{}
 				a.auto[s.Name] = st
 			}
+			started, ended := st.signal.update(s, now)
+			sig := st.signal.info(now)
 			jump := false
-			if s.Delay() > limit {
+			if cfg.AutoLive && s.Delay() > limit {
 				if st.overSince.IsZero() {
 					st.overSince = now
 				}
-				if now.Sub(st.overSince) >= 3*time.Second && now.Sub(st.lastJump) >= 10*time.Second {
+				if now.Sub(st.overSince) >= 3*time.Second && sig.StableFor >= 3*time.Second &&
+					now.Sub(st.lastJump) >= 10*time.Second {
 					jump = true
 					st.lastJump = now
 					st.overSince = time.Time{}
@@ -242,8 +266,14 @@ func (a *App) autoLoop() {
 				st.overSince = time.Time{}
 			}
 			a.autoMu.Unlock()
+			if started {
+				a.logf("%q: conexão instável: %s", s.Name, sig.Reason)
+			}
+			if ended {
+				a.logf("%q: conexão normal de novo", s.Name)
+			}
 			if jump {
-				a.logf("%q: atraso de %.1f s passou do limite, pulando para o ao vivo", s.Name, s.Delay().Seconds())
+				a.logf("%q: atraso de %.1f s passou do limite e o sinal está estável, pulando para o ao vivo", s.Name, s.Delay().Seconds())
 				go a.GoLive(s.Name)
 			}
 		}
