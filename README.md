@@ -12,7 +12,7 @@ com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 ## Como usar
 
 1. Abra o programa. Na primeira vez o Windows pergunta sobre o firewall: clique em **Permitir**
-   (rede privada).
+   (rede privada). Se a pessoa recusar, o programa avisa e oferece o botão **Liberar**.
 2. No aparelho, use o endereço mostrado no topo da janela, trocando `nome-do-dispositivo` por um nome
    seu, por exemplo `rtmp://192.168.0.10:1935/live/drone`.
    - No app DJI: **Transmissão ao vivo → RTMP personalizado** (o nome do menu muda conforme o app).
@@ -115,7 +115,7 @@ O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil p
 
 | Problema | O que fazer |
 |---|---|
-| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Libere o programa no firewall: **Painel de Controle → Firewall do Windows → Permitir um aplicativo**, marque **Privada**. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
+| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere o Firewall 15 s depois de abrir e depois a cada 30 s; o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
 | "Não foi possível abrir a porta 1935" | Outro programa usa a porta (MonaServer, nginx, outro servidor RTMP). Feche-o ou troque a porta em **Configurações**. |
 | "O nome já está em uso" | Dois aparelhos com o mesmo nome. Troque o nome em um deles. |
 | O OBS mostra tela preta | Confira se o nome na Entrada do OBS é igual ao do aparelho (maiúsculas contam) e se "Arquivo local" está desmarcado. |

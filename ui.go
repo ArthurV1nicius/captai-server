@@ -52,6 +52,12 @@ type UI struct {
 	warnBox     *fyne.Container
 	warnUntil   time.Time
 	warnIsPort  bool
+	fwLabel     *widget.Label
+	fwBox       *fyne.Container
+	fwFixBtn    *widget.Button
+	fwMsg       string          // aviso do Firewall mostrado agora ("" = nenhum)
+	fwDismissed string          // aviso que a pessoa fechou (volta se mudar)
+	fwKick      chan struct{}   // pede uma verificação do Firewall já
 	asking      map[string]bool // aparelhos com a pergunta "criar fonte?" aberta
 }
 
@@ -99,11 +105,6 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.addrBox = container.NewVBox()
 	u.stepsBox = container.NewVBox()
 	title := widget.NewLabelWithStyle("Endereço para o aparelho (drone, celular...)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	firewall := widget.NewRichTextFromMarkdown(
-		"**Firewall:** na primeira vez que o programa abrir, o Windows pergunta se pode liberar o acesso. " +
-			"Clique em **Permitir** (rede privada). Sem isso o aparelho não consegue se conectar.")
-	firewall.Wrapping = fyne.TextWrapWord
-
 	ws := widget.NewRichTextFromMarkdown(
 		"Serve para o programa **criar a fonte sozinho**, mostrar **qual fonte lê cada aparelho** e, no " +
 			"**Ir para o ao vivo**, esvaziar também o buffer do OBS. Sem ele, todo o resto funciona.\n\n" +
@@ -129,8 +130,6 @@ func newUI(a *App, fa fyne.App) *UI {
 		widget.NewLabelWithStyle("Como ligar o WebSocket do OBS (opcional)", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		u.wsSteps,
 		u.wsOK,
-		widget.NewSeparator(),
-		firewall,
 	)
 	left := container.NewVScroll(container.NewPadded(tutorial))
 
@@ -167,7 +166,23 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.warnBox = container.NewBorder(nil, nil, widget.NewIcon(theme.WarningIcon()), closeWarn, u.warnLabel)
 	u.warnBox.Hide()
 
-	u.w.SetContent(container.NewBorder(u.warnBox, container.NewVBox(widget.NewSeparator(), status), nil, nil, split))
+	// ---------- aviso do Firewall ----------
+	u.fwLabel = widget.NewLabel("")
+	u.fwLabel.Wrapping = fyne.TextWrapWord
+	u.fwLabel.Importance = widget.DangerImportance
+	u.fwFixBtn = widget.NewButtonWithIcon("Liberar", theme.ConfirmIcon(), u.fixFirewall)
+	u.fwFixBtn.Importance = widget.HighImportance
+	fwHelp := widget.NewButtonWithIcon("Como liberar à mão", theme.HelpIcon(), u.showFirewallHelp)
+	closeFw := widget.NewButtonWithIcon("", theme.CancelIcon(), func() { u.fwDismissed = u.fwMsg; u.fwBox.Hide() })
+	closeFw.Importance = widget.LowImportance
+	u.fwBox = container.NewBorder(nil, nil, widget.NewIcon(theme.WarningIcon()),
+		container.NewHBox(u.fwFixBtn, fwHelp, closeFw), u.fwLabel)
+	u.fwBox.Hide()
+	u.fwKick = make(chan struct{}, 1)
+	go u.watchFirewall()
+
+	u.w.SetContent(container.NewBorder(container.NewVBox(u.warnBox, u.fwBox),
+		container.NewVBox(widget.NewSeparator(), status), nil, nil, split))
 
 	a.OnWarning = func(msg string) {
 		fyne.Do(func() { u.showWarning(msg) })
@@ -178,6 +193,97 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.refreshTutorial(true)
 	u.refresh(a.hub.Snapshot())
 	return u
+}
+
+// watchFirewall confere o Firewall do Windows 15 s depois de abrir (tempo de
+// responder à pergunta do Windows) e depois a cada 30 s, ou quando pedido.
+func (u *UI) watchFirewall() {
+	wait := 15 * time.Second
+	for {
+		select {
+		case <-time.After(wait):
+		case <-u.fwKick:
+		}
+		wait = 30 * time.Second
+		res := checkFirewall(u.app.Config().Port)
+		fyne.Do(func() { u.showFirewall(res) })
+	}
+}
+
+func (u *UI) kickFirewall() {
+	select {
+	case u.fwKick <- struct{}{}:
+	default:
+	}
+}
+
+func (u *UI) showFirewall(res fwResult) {
+	msg := res.message()
+	if msg != u.fwMsg {
+		u.app.logf("Firewall: %s", map[bool]string{true: "liberado", false: msg}[msg == ""])
+	}
+	u.fwMsg = msg
+	if msg == "" || msg == u.fwDismissed {
+		u.fwBox.Hide()
+		if msg == "" {
+			u.fwDismissed = ""
+		}
+		return
+	}
+	u.fwLabel.SetText(msg)
+	u.fwBox.Show()
+}
+
+// fixFirewall abre a permissão de administrador do Windows para liberar o
+// programa e confere de novo logo depois.
+func (u *UI) fixFirewall() {
+	u.fwFixBtn.Disable()
+	go func() {
+		err := fixFirewall()
+		fyne.Do(func() {
+			u.fwFixBtn.Enable()
+			if err != nil {
+				if isCancelled(err) {
+					return
+				}
+				dialog.ShowError(fmt.Errorf("não foi possível liberar no Firewall: %w", err), u.w)
+				return
+			}
+		})
+		for _, d := range []time.Duration{2, 3, 5} {
+			time.Sleep(d * time.Second)
+			u.kickFirewall()
+		}
+	}()
+}
+
+// showFirewallHelp explica como liberar o programa sem o botão Liberar.
+func (u *UI) showFirewallHelp() {
+	exe, _ := exePath()
+	text := widget.NewRichTextFromMarkdown(
+		"**Liberar o programa no Firewall**\n\n" +
+			"1. Abra o **Iniciar**, digite **Firewall** e abra **Permitir um aplicativo pelo Firewall do Windows**.\n" +
+			"2. Clique em **Alterar configurações**.\n" +
+			"3. Procure **Servidor RTMP para OBS** (ou **ServidorRTMP-OBS**) e marque **Privada** (e **Pública**, " +
+			"se a rede estiver como Pública). Se houver mais de um, marque todos.\n" +
+			"4. Se ele não estiver na lista: **Permitir outro aplicativo… → Procurar…** e escolha o arquivo abaixo.\n" +
+			"5. Clique em **OK**.\n\n" +
+			"**Rede marcada como Pública?** Em casa ou no estúdio, prefira marcar a rede como Privada: " +
+			"**Configurações → Rede e Internet → Wi-Fi** (ou **Ethernet**) → clique na rede → " +
+			"**Tipo de perfil de rede: Privada**.\n\n" +
+			"O aviso some sozinho em até 30 segundos depois de liberar.")
+	text.Wrapping = fyne.TextWrapWord
+	path := widget.NewLabel(exe)
+	path.Wrapping = fyne.TextWrapBreak
+	path.TextStyle = fyne.TextStyle{Monospace: true}
+	copyBtn := widget.NewButtonWithIcon("Copiar caminho", theme.ContentCopyIcon(), func() {
+		u.fa.Clipboard().SetContent(exe)
+	})
+	content := container.NewVBox(text, path, container.NewHBox(copyBtn))
+	d := dialog.NewCustom("Firewall do Windows", "Fechar", content, u.w)
+	d.SetOnClosed(u.kickFirewall)
+	d.Resize(fyne.NewSize(620, 0))
+	d.Show()
 }
 
 func (u *UI) showWarning(msg string) {
