@@ -30,6 +30,7 @@ const (
 type fwResult struct {
 	State         fwState
 	PublicNetwork bool // o PC está numa rede marcada como "Pública"
+	HasRule       bool // existe alguma regra (de qualquer rede) para o .exe
 }
 
 // message é o texto da barra de aviso ("" = nada a avisar).

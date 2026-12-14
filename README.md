@@ -115,7 +115,7 @@ O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil p
 
 | Problema | O que fazer |
 |---|---|
-| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere o Firewall 15 s depois de abrir e depois a cada 30 s; o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
+| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere as regras a cada 2 s (o aviso aparece logo depois de clicar em Cancelar na pergunta do Windows; se ninguém responder, avisa depois de 1 minuto); o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
 | "Não foi possível abrir a porta 1935" | Outro programa usa a porta (MonaServer, nginx, outro servidor RTMP). Feche-o ou troque a porta em **Configurações**. |
 | "O nome já está em uso" | Dois aparelhos com o mesmo nome. Troque o nome em um deles. |
 | O OBS mostra tela preta | Confira se o nome na Entrada do OBS é igual ao do aparelho (maiúsculas contam) e se "Arquivo local" está desmarcado. |

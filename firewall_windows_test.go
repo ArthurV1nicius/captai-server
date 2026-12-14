@@ -54,8 +54,8 @@ func TestFirewallNestePC(t *testing.T) {
 	exe += `\dist\ServidorRTMP-OBS.exe`
 	cats, err := activeNetworkCategories()
 	t.Logf("redes: %v (erro: %v)", cats, err)
-	r := checkFirewallFor(exe, 1935)
-	t.Logf("dist: estado=%d pública=%v msg=%q", r.State, r.PublicNetwork, r.message())
-	r = checkFirewallFor(`C:\nao\existe.exe`, 1935)
-	t.Logf("exe sem regra: estado=%d msg=%q", r.State, r.message())
+	r := checkFirewallFor(exe, 1935, cats)
+	t.Logf("dist: estado=%d pública=%v regra=%v msg=%q", r.State, r.PublicNetwork, r.HasRule, r.message())
+	r = checkFirewallFor(`C:\nao\existe.exe`, 1935, cats)
+	t.Logf("exe sem regra: estado=%d regra=%v msg=%q", r.State, r.HasRule, r.message())
 }

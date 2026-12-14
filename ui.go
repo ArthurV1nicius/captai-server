@@ -195,18 +195,32 @@ func newUI(a *App, fa fyne.App) *UI {
 	return u
 }
 
-// watchFirewall confere o Firewall do Windows 15 s depois de abrir (tempo de
-// responder à pergunta do Windows) e depois a cada 30 s, ou quando pedido.
+// watchFirewall confere o Firewall do Windows a cada 2 s (as regras são
+// lidas direto do registro, é rápido). O tipo da rede (Privada/Pública) é
+// lento de ler e muda pouco: é lido ao abrir e depois a cada minuto.
+// Enquanto não existe nenhuma regra para o programa, a pergunta do Windows
+// provavelmente ainda está aberta: só avisa se ninguém responder em 1 minuto.
 func (u *UI) watchFirewall() {
-	wait := 15 * time.Second
+	start := time.Now()
+	var cats []string
+	var catsAt time.Time
 	for {
-		select {
-		case <-time.After(wait):
-		case <-u.fwKick:
+		if time.Since(catsAt) > time.Minute {
+			if c, err := networkCategories(); err == nil {
+				cats = c
+			}
+			catsAt = time.Now()
 		}
-		wait = 30 * time.Second
-		res := checkFirewall(u.app.Config().Port)
+		res := checkFirewall(u.app.Config().Port, cats)
+		if res.State == fwNotAllowed && !res.HasRule && time.Since(start) < time.Minute {
+			res.State = fwUnknown // esperando a resposta à pergunta do Windows
+		}
 		fyne.Do(func() { u.showFirewall(res) })
+		select {
+		case <-time.After(2 * time.Second):
+		case <-u.fwKick:
+			catsAt = time.Time{} // ex.: depois do Liberar, lê a rede de novo
+		}
 	}
 }
 
@@ -219,9 +233,10 @@ func (u *UI) kickFirewall() {
 
 func (u *UI) showFirewall(res fwResult) {
 	msg := res.message()
-	if msg != u.fwMsg {
-		u.app.logf("Firewall: %s", map[bool]string{true: "liberado", false: msg}[msg == ""])
+	if msg == u.fwMsg {
+		return // nada mudou
 	}
+	u.app.logf("Firewall: %s", map[bool]string{true: "liberado", false: msg}[msg == ""])
 	u.fwMsg = msg
 	if msg == "" || msg == u.fwDismissed {
 		u.fwBox.Hide()
@@ -250,10 +265,7 @@ func (u *UI) fixFirewall() {
 				return
 			}
 		})
-		for _, d := range []time.Duration{2, 3, 5} {
-			time.Sleep(d * time.Second)
-			u.kickFirewall()
-		}
+		u.kickFirewall()
 	}()
 }
 
@@ -271,7 +283,7 @@ func (u *UI) showFirewallHelp() {
 			"**Rede marcada como Pública?** Em casa ou no estúdio, prefira marcar a rede como Privada: " +
 			"**Configurações → Rede e Internet → Wi-Fi** (ou **Ethernet**) → clique na rede → " +
 			"**Tipo de perfil de rede: Privada**.\n\n" +
-			"O aviso some sozinho em até 30 segundos depois de liberar.")
+			"O aviso some sozinho poucos segundos depois de liberar.")
 	text.Wrapping = fyne.TextWrapWord
 	path := widget.NewLabel(exe)
 	path.Wrapping = fyne.TextWrapBreak

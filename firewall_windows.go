@@ -28,17 +28,23 @@ var fwProfiles = map[string]struct{ key, rule, netsh string }{
 // checkFirewall lê (sem precisar de administrador) as regras do Firewall do
 // Windows e diz se os aparelhos conseguem chegar ao programa na porta dada,
 // nas redes em que o PC está conectado agora.
-func checkFirewall(port int) fwResult {
+// checkFirewall confere as regras para o .exe em execução. cats são as
+// categorias das redes conectadas (networkCategories, que é mais lenta e por
+// isso é lida bem menos vezes).
+func checkFirewall(port int, cats []string) fwResult {
 	exe, err := exePath()
 	if err != nil {
 		return fwResult{State: fwUnknown}
 	}
-	return checkFirewallFor(exe, port)
+	return checkFirewallFor(exe, port, cats)
 }
 
-func checkFirewallFor(exe string, port int) fwResult {
-	cats, err := activeNetworkCategories()
-	if err != nil || len(cats) == 0 {
+// networkCategories devolve o tipo (Public, Private, DomainAuthenticated) de
+// cada rede conectada. Demora alguns segundos (usa o PowerShell).
+func networkCategories() ([]string, error) { return activeNetworkCategories() }
+
+func checkFirewallFor(exe string, port int, cats []string) fwResult {
+	if len(cats) == 0 {
 		return fwResult{State: fwUnknown}
 	}
 	rules, err := readFirewallRules()
@@ -47,6 +53,12 @@ func checkFirewallFor(exe string, port int) fwResult {
 	}
 
 	res := fwResult{State: fwOK}
+	for _, r := range rules {
+		if r.app != "" && strings.EqualFold(filepath.Clean(r.app), filepath.Clean(exe)) {
+			res.HasRule = true
+			break
+		}
+	}
 	for _, cat := range cats {
 		p, ok := fwProfiles[cat]
 		if !ok {
