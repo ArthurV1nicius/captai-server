@@ -199,7 +199,7 @@ windres -O coff -i winres/app.rc -o rsrc_windows_amd64.syso
 ### Linux
 
 Instale os pacotes de desenvolvimento de OpenGL/X11 (Debian/Ubuntu:
-`sudo apt install gcc libgl1-mesa-dev xorg-dev`) e rode:
+`sudo apt install gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev`) e rode:
 
 ```sh
 go build -ldflags "-s -w" -o captai-server .
