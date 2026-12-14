@@ -57,6 +57,7 @@ func NewApp(cfg config.Config) *App {
 
 // Start abre a porta e começa a procurar o OBS.
 func (a *App) Start() {
+	a.logf("Servidor RTMP → OBS v%s", version)
 	a.listen(a.Config().Port)
 	go a.obs.Run()
 	go a.autoLoop()

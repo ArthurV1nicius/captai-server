@@ -128,7 +128,9 @@ Ficam em **Configurações** e são lembradas na próxima vez:
   - **Fechar a janela deixa o programa rodando na bandeja** (ligado por padrão): o X esconde a janela e o
     servidor continua recebendo os aparelhos. Para abrir, clique no ícone perto do relógio; para fechar de
     verdade, botão direito no ícone → **Sair**;
-  - **Avisar quando houver versão nova** (ligado por padrão);
+  - **Avisar quando houver versão nova** (ligado por padrão): 10 s depois de abrir (e a cada 12 h) o programa
+    consulta a última release no GitHub; se houver uma mais nova, mostra uma barra com o botão **Baixar**.
+    A versão atual aparece embaixo, ao lado do botão Registro;
   - **Iniciar com o Windows** (desligado por padrão): abre direto na bandeja, sem mostrar a janela.
 
 Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só traz a janela que já está

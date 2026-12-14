@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"net/url"
 	"strings"
 	"time"
 
@@ -53,6 +54,9 @@ type UI struct {
 	fwMsg         string        // aviso do Firewall mostrado agora ("" = nenhum)
 	fwDismissed   string        // aviso que a pessoa fechou (volta se mudar)
 	fwKick        chan struct{} // pede uma verificação do Firewall já
+	updLabel      *widget.Label
+	updBtn        *widget.Button
+	updBox        *fyne.Container
 	trayHintShown bool
 	startHidden   bool              // abrir só na bandeja (--minimizado)
 	showReq       chan struct{}     // outra cópia pediu para mostrar a janela
@@ -119,10 +123,25 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.obsHint.Importance = widget.LowImportance
 	settingsBtn := widget.NewButtonWithIcon("Configurações", theme.SettingsIcon(), u.showSettings)
 	logBtn := widget.NewButtonWithIcon("Registro", theme.DocumentIcon(), u.showLog)
+	versionLabel := widget.NewLabel("v" + version)
+	versionLabel.Importance = widget.LowImportance
 	status := container.NewBorder(nil, nil,
 		container.NewHBox(u.serverLabel, widget.NewSeparator(), u.obsLabel),
-		container.NewHBox(logBtn, settingsBtn),
+		container.NewHBox(versionLabel, logBtn, settingsBtn),
 		u.obsHint)
+
+	// ---------- aviso de versão nova ----------
+	u.updLabel = widget.NewLabel("")
+	u.updLabel.Wrapping = fyne.TextWrapWord
+	u.updLabel.Importance = widget.SuccessImportance
+	u.updBtn = widget.NewButtonWithIcon("Baixar", theme.DownloadIcon(), nil)
+	u.updBtn.Importance = widget.HighImportance
+	closeUpd := widget.NewButtonWithIcon("", theme.CancelIcon(), func() { u.updBox.Hide() })
+	closeUpd.Importance = widget.LowImportance
+	u.updBox = container.NewBorder(nil, nil, widget.NewIcon(theme.InfoIcon()),
+		container.NewHBox(u.updBtn, closeUpd), u.updLabel)
+	u.updBox.Hide()
+	go a.checkUpdates(func(r releaseInfo) { fyne.Do(func() { u.showUpdate(r) }) })
 
 	// ---------- aviso ----------
 	u.warnLabel = widget.NewLabel("")
@@ -148,7 +167,7 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.fwKick = make(chan struct{}, 1)
 	go u.watchFirewall()
 
-	u.w.SetContent(container.NewBorder(container.NewVBox(u.warnBox, u.fwBox),
+	u.w.SetContent(container.NewBorder(container.NewVBox(u.updBox, u.warnBox, u.fwBox),
 		container.NewVBox(widget.NewSeparator(), status), nil, nil, split))
 
 	a.OnWarning = func(msg string) {
@@ -163,6 +182,17 @@ func newUI(a *App, fa fyne.App) *UI {
 	u.refreshTutorial(true)
 	u.refresh(a.hub.Snapshot())
 	return u
+}
+
+// showUpdate mostra a barra "versão nova disponível".
+func (u *UI) showUpdate(r releaseInfo) {
+	u.updLabel.SetText(fmt.Sprintf("Versão %s disponível (esta é a %s). Baixe o .exe novo na página e troque pelo atual.", r.Version, version))
+	u.updBtn.OnTapped = func() {
+		if link, err := url.Parse(r.URL); err == nil {
+			_ = u.fa.OpenURL(link)
+		}
+	}
+	u.updBox.Show()
 }
 
 func (u *UI) showWarning(msg string) {
