@@ -82,7 +82,7 @@ func (u *UI) fixFirewall() {
 				if isCancelled(err) {
 					return
 				}
-				dialog.ShowError(fmt.Errorf("não foi possível liberar no Firewall: %w", err), u.w)
+				u.showError(fmt.Errorf("não foi possível liberar no Firewall: %w", err))
 				return
 			}
 		})

@@ -61,6 +61,8 @@ type UI struct {
 	startHidden   bool              // abrir só na bandeja (--minimizado)
 	showReq       chan struct{}     // outra cópia pediu para mostrar a janela
 	asking        map[string]func() // pergunta "criar fonte?" aberta por aparelho → fecha ela
+	keyStack      []keyEntry        // teclas das janelas abertas por cima (ver ui_keys.go)
+	keySeq        int
 }
 
 func (u *UI) copy(text string) {
@@ -71,6 +73,7 @@ func newUI(a *App, fa fyne.App) *UI {
 	u := &UI{app: a, fa: fa, rows: map[string]*devRow{}, asking: map[string]func(){}}
 	u.w = fa.NewWindow("CaptaíServer")
 	u.w.Resize(fyne.NewSize(1100, 720))
+	u.w.Canvas().SetOnTypedKey(u.onKey)
 
 	// ---------- tutorial ----------
 	u.addrBox = container.NewVBox()

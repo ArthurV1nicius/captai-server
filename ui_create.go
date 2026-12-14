@@ -79,8 +79,10 @@ func (u *UI) showCreateWindow(name string) {
 	label := widget.NewLabel(fmt.Sprintf("O aparelho \"%s\" conectou e nenhuma fonte do OBS lê o vídeo dele.\nCriar a fonte \"%s\"?", name, InputName(name)))
 	label.Wrapping = fyne.TextWrapWord
 
-	later := widget.NewButtonWithIcon("Agora não", theme.CancelIcon(), func() { w.Close() })
-	create := widget.NewButtonWithIcon("Criar", theme.ConfirmIcon(), nil)
+	var keys keyHandler
+	fwd := func(k *fyne.KeyEvent) { keys(k) }
+	later := newKeyButton(fwd, "Agora não", theme.CancelIcon(), func() { w.Close() })
+	create := newKeyButton(fwd, "Criar", theme.ConfirmIcon(), nil)
 	create.Importance = widget.HighImportance
 	create.OnTapped = func() {
 		scene, muted, err := opts.values()
@@ -104,7 +106,13 @@ func (u *UI) showCreateWindow(name string) {
 				u.asking[name] = func() {}
 				title, body := createdInfo(src, scene, muted, created)
 				w.SetTitle(title)
-				ok := widget.NewButton("OK", func() { w.Close() })
+				keys = func(k *fyne.KeyEvent) {
+					switch k.Name {
+					case fyne.KeyEscape, fyne.KeyReturn, fyne.KeyEnter:
+						w.Close()
+					}
+				}
+				ok := newKeyButton(fwd, "OK", nil, func() { w.Close() })
 				ok.Importance = widget.HighImportance
 				w.SetContent(container.NewPadded(container.NewBorder(nil,
 					container.NewHBox(layout.NewSpacer(), ok), nil, nil, body)))
@@ -117,11 +125,15 @@ func (u *UI) showCreateWindow(name string) {
 	buttons := container.NewHBox(layout.NewSpacer(), later, create)
 	w.SetContent(container.NewPadded(container.NewBorder(nil, buttons, nil, nil,
 		container.NewVBox(label, opts.box))))
-	w.Canvas().SetOnTypedKey(func(k *fyne.KeyEvent) {
+	// Esc = Agora não; ← → escolhem o botão; Enter aciona o escolhido.
+	keys = func(k *fyne.KeyEvent) {
 		if k.Name == fyne.KeyEscape {
 			w.Close()
+			return
 		}
-	})
+		buttonNav(w.Canvas(), k, []*keyButton{later, create}, create)
+	}
+	w.Canvas().SetOnTypedKey(fwd)
 
 	stop := make(chan struct{})
 	u.followScenesUntil(opts.picker, stop)
@@ -133,6 +145,7 @@ func (u *UI) showCreateWindow(name string) {
 	w.Resize(fyne.NewSize(480, w.Content().MinSize().Height+40))
 	w.CenterOnScreen()
 	w.Show()
+	w.Canvas().Focus(create)
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		fyne.Do(func() { bringToFront(w) })
@@ -165,13 +178,13 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 	// Botões próprios: o diálogo só fecha quando a fonte foi criada (ou em
 	// Cancelar). Com erro (ex.: nenhuma cena escolhida) ele continua aberto.
 	d := dialog.NewCustomWithoutButtons(title, content, u.w)
-	cancelBtn := widget.NewButtonWithIcon(cancel, theme.CancelIcon(), func() { d.Hide() })
-	createBtn := widget.NewButtonWithIcon("Criar", theme.ConfirmIcon(), nil)
+	cancelBtn := newKeyButton(u.onKey, cancel, theme.CancelIcon(), func() { d.Hide() })
+	createBtn := newKeyButton(u.onKey, "Criar", theme.ConfirmIcon(), nil)
 	createBtn.Importance = widget.HighImportance
 	createBtn.OnTapped = func() {
 		scene, muted, err := opts.values()
 		if err != nil {
-			dialog.ShowError(err, u.w)
+			u.showError(err)
 			return
 		}
 		u.rememberChoice(scene, muted)
@@ -183,7 +196,7 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 				createBtn.Enable()
 				cancelBtn.Enable()
 				if err != nil {
-					dialog.ShowError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err), u.w)
+					u.showError(fmt.Errorf("não foi possível criar a fonte no OBS: %w", err))
 					return
 				}
 				d.Hide()
@@ -194,7 +207,19 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 	d.SetButtons([]fyne.CanvasObject{cancelBtn, createBtn})
 	d.Resize(fyne.NewSize(480, 0))
 	u.followScenes(opts.picker, d)
+	// Esc = Cancelar/Agora não; ← → escolhem o botão; Enter aciona o escolhido.
+	pop := u.pushKeys(func(k *fyne.KeyEvent) {
+		if k.Name == fyne.KeyEscape {
+			if !cancelBtn.Disabled() {
+				d.Hide()
+			}
+			return
+		}
+		buttonNav(u.w.Canvas(), k, []*keyButton{cancelBtn, createBtn}, createBtn)
+	})
+	d.SetOnClosed(pop)
 	d.Show()
+	u.w.Canvas().Focus(createBtn)
 	return d
 }
 
@@ -202,7 +227,7 @@ func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
 // dialog.ShowInformation (que parecia um aviso de erro).
 func (u *UI) showCreated(src, scene string, muted, created bool) {
 	title, body := createdInfo(src, scene, muted, created)
-	dialog.NewCustom(title, "OK", body, u.w).Show()
+	u.showDialog(dialog.NewCustom(title, "OK", body, u.w))
 }
 
 // createdInfo monta o título e o texto da confirmação de criação da fonte.
