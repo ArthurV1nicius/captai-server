@@ -204,7 +204,12 @@ func (u *UI) watchFirewall() {
 	start := time.Now()
 	var cats []string
 	var catsAt time.Time
+	lastRules := ""
 	for {
+		if sum := firewallRulesSummary(); sum != lastRules {
+			u.app.logf("Firewall: regras do programa: %s", sum)
+			lastRules = sum
+		}
 		if time.Since(catsAt) > time.Minute {
 			if c, err := networkCategories(); err == nil {
 				cats = c

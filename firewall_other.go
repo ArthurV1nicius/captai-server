@@ -12,3 +12,5 @@ func networkCategories() ([]string, error) { return nil, nil }
 func fixFirewall() error { return errors.New("só no Windows") }
 
 func isCancelled(error) bool { return false }
+
+func firewallRulesSummary() string { return "" }

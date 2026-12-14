@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -191,6 +192,9 @@ func policyDWORD(profileKey, name string) (uint64, bool) {
 // fwRule é uma regra de entrada do Firewall, como o Windows guarda no
 // registro: "v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|App=C:\...|".
 type fwRule struct {
+	name     string
+	active   bool
+	in       bool
 	action   string // allow / block
 	protocol string // "" = qualquer
 	profiles []string
@@ -198,7 +202,10 @@ type fwRule struct {
 	ports    string
 }
 
-func readFirewallRules() ([]fwRule, error) {
+func readFirewallRules() ([]fwRule, error) { return readRules(false) }
+
+// readRules lê as regras; all=true inclui as desativadas e as de saída.
+func readRules(all bool) ([]fwRule, error) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, fwPolicyKey+`\FirewallRules`, registry.QUERY_VALUE)
 	if err != nil {
 		return nil, err
@@ -214,7 +221,7 @@ func readFirewallRules() ([]fwRule, error) {
 		if err != nil {
 			continue
 		}
-		if r, ok := parseFirewallRule(v); ok {
+		if r, ok := parseFirewallRule(v); ok || all {
 			rules = append(rules, r)
 		}
 	}
@@ -224,7 +231,6 @@ func readFirewallRules() ([]fwRule, error) {
 // parseFirewallRule lê uma regra ativa de entrada; ok=false para as outras.
 func parseFirewallRule(v string) (fwRule, bool) {
 	var r fwRule
-	active, in := false, false
 	for _, f := range strings.Split(v, "|") {
 		key, val, ok := strings.Cut(f, "=")
 		if !ok {
@@ -234,9 +240,11 @@ func parseFirewallRule(v string) (fwRule, bool) {
 		case "action":
 			r.action = strings.ToLower(val)
 		case "active":
-			active = strings.EqualFold(val, "TRUE")
+			r.active = strings.EqualFold(val, "TRUE")
 		case "dir":
-			in = strings.EqualFold(val, "In")
+			r.in = strings.EqualFold(val, "In")
+		case "name":
+			r.name = val
 		case "protocol":
 			r.protocol = val
 		case "profile":
@@ -250,7 +258,7 @@ func parseFirewallRule(v string) (fwRule, bool) {
 			r.ports += val
 		}
 	}
-	return r, active && in && (r.action == "allow" || r.action == "block")
+	return r, r.active && r.in && (r.action == "allow" || r.action == "block")
 }
 
 // appliesTo diz se a regra vale para o programa (ou para a porta dele) no
@@ -313,3 +321,44 @@ func expandEnv(s string) string {
 
 // isCancelled: a pessoa clicou em "Não" na permissão de administrador.
 func isCancelled(err error) bool { return errors.Is(err, windows.ERROR_CANCELLED) }
+
+// firewallRulesSummary descreve as regras de entrada do .exe em execução
+// (para o Registro), ex.: "block Public TCP (nome)".
+func firewallRulesSummary() string {
+	exe, err := exePath()
+	if err != nil {
+		return ""
+	}
+	rules, err := readRules(true)
+	if err != nil {
+		return "erro ao ler: " + err.Error()
+	}
+	var parts []string
+	for _, r := range rules {
+		if r.app == "" || !strings.EqualFold(filepath.Clean(r.app), filepath.Clean(exe)) {
+			continue
+		}
+		proto := map[string]string{"": "qualquer", "6": "TCP", "17": "UDP"}[r.protocol]
+		if proto == "" {
+			proto = r.protocol
+		}
+		prof := strings.Join(r.profiles, "+")
+		if prof == "" {
+			prof = "todas"
+		}
+		state := ""
+		if !r.active {
+			state = " desativada"
+		}
+		dir := "entrada"
+		if !r.in {
+			dir = "saída"
+		}
+		parts = append(parts, fmt.Sprintf("%s %s %s %s%s (%s)", r.action, dir, prof, proto, state, r.name))
+	}
+	if len(parts) == 0 {
+		return "nenhuma"
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "; ")
+}
