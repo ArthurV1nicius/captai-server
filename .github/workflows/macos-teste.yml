@@ -6,6 +6,8 @@ name: Teste no macOS
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main-obkka5] # TEMPORÁRIO: só para o primeiro teste
 
 jobs:
   macos:
