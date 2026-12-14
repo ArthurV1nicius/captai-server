@@ -709,7 +709,7 @@ func (u *UI) newSourceOptions(cfg config.Config) *sourceOptions {
 	} else {
 		o.where.SetSelected(optCurrentScene)
 	}
-	o.mute = widget.NewCheck("Começar com o áudio mudo", nil)
+	o.mute = widget.NewCheck("Silenciar o áudio do aparelho", nil)
 	o.mute.SetChecked(cfg.MuteAudio)
 	o.box = container.NewVBox(
 		widget.NewLabelWithStyle("Cena", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

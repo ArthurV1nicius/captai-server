@@ -21,7 +21,7 @@ type Config struct {
 
 // Default devolve as configurações padrão.
 func Default() Config {
-	return Config{Port: 1935, AutoLiveThreshold: 3}
+	return Config{Port: 1935, AutoLiveThreshold: 3, MuteAudio: true}
 }
 
 // Path devolve o caminho do arquivo de configuração.
