@@ -193,3 +193,24 @@ func TestRegistro(t *testing.T) {
 		t.Fatal("clique fora não fechou")
 	}
 }
+
+// Menu da bandeja: no Linux muda com a janela (como o Spotify); nos outros
+// sistemas é sempre Abrir.
+func TestMenuDaBandeja(t *testing.T) {
+	cases := []struct {
+		goos            string
+		hidden, focused bool
+		want            string
+	}{
+		{"linux", false, true, "Minimizar para a bandeja"},
+		{"linux", true, false, "Mostrar CaptaíServer"},
+		{"linux", false, false, "Mostrar CaptaíServer"}, // minimizada ou atrás de outras
+		{"windows", false, true, "Abrir"},
+		{"darwin", true, false, "Abrir"},
+	}
+	for _, c := range cases {
+		if got := trayFirstItem(c.goos, c.hidden, c.focused); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}

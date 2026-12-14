@@ -29,12 +29,19 @@ const (
 
 type fwResult struct {
 	State         fwState
-	PublicNetwork bool // o PC está numa rede marcada como "Pública"
-	HasRule       bool // existe alguma regra (de qualquer rede) para o .exe
+	PublicNetwork bool   // o PC está numa rede marcada como "Pública"
+	HasRule       bool   // existe alguma regra (de qualquer rede) para o .exe
+	Msg           string // aviso pronto (Linux); vazio = o texto do Windows abaixo
 }
 
 // message é o texto da barra de aviso ("" = nada a avisar).
 func (r fwResult) message() string {
+	if r.State == fwOK || r.State == fwUnknown {
+		return ""
+	}
+	if r.Msg != "" {
+		return r.Msg
+	}
 	switch r.State {
 	case fwBlocked:
 		return "O Firewall do Windows está bloqueando o programa: os aparelhos não vão conseguir conectar."

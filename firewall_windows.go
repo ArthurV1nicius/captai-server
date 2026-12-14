@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -25,6 +26,15 @@ var fwProfiles = map[string]struct{ key, rule, netsh string }{
 	"Private":             {"StandardProfile", "Private", "private"},
 	"DomainAuthenticated": {"DomainProfile", "Domain", "domain"},
 }
+
+// firewallPollInterval: as regras são lidas direto do Registro, é rápido.
+const firewallPollInterval = 2 * time.Second
+
+// watchFirewallBlocks: no Windows o aviso vem das regras (checkFirewall).
+func watchFirewallBlocks(func() int, func(string), func(string, ...any)) {}
+
+// firewallHelp: no Windows o tutorial é o de showFirewallHelpWindows.
+func firewallHelp(int) (string, string, []string) { return "", "", nil }
 
 // checkFirewall lê (sem precisar de administrador) as regras do Firewall do
 // Windows e diz se os aparelhos conseguem chegar ao programa na porta dada,
@@ -97,7 +107,7 @@ func checkFirewallFor(exe string, port int, cats []string) fwResult {
 // fixFirewall pede permissão de administrador (a tela do "Deseja permitir…")
 // e troca as regras do programa por uma liberação nas redes atuais e na
 // privada. Volta logo; a mudança vale quando a pessoa aceita.
-func fixFirewall() error {
+func fixFirewall(int) error {
 	exe, err := exePath()
 	if err != nil {
 		return err

@@ -4,8 +4,9 @@ package main
 
 import "fyne.io/fyne/v2"
 
-// bringToFront: no Linux o gerenciador de janelas já abre o programa na frente.
-func bringToFront(fyne.Window) {}
+// bringToFront pede o foco para a janela (no Linux com X11 e no macOS; no
+// Wayland o próprio sistema decide, e o Fyne não faz nada).
+func bringToFront(w fyne.Window) { w.RequestFocus() }
 
 // isForeground: fora do Windows a pergunta sempre abre na janelinha própria.
 func isForeground(fyne.Window) bool { return false }

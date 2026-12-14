@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -54,6 +55,9 @@ type UI struct {
 	fwMsg         string        // aviso do Firewall mostrado agora ("" = nenhum)
 	fwDismissed   string        // aviso que a pessoa fechou (volta se mudar)
 	fwKick        chan struct{} // pede uma verificação do Firewall já
+	fwLast        fwResult      // última verificação do firewall
+	fwBlockMsg    string        // Linux/UFW: aviso do último aparelho bloqueado ("" = nenhum)
+	fwBlockPort   int           // porta em que o bloqueio aconteceu
 	updLabel      *widget.Label
 	updBtn        *widget.Button
 	updBox        *fyne.Container
@@ -62,6 +66,10 @@ type UI struct {
 	showReq       chan struct{}     // outra cópia pediu para mostrar a janela
 	asking        map[string]func() // pergunta "criar fonte?" aberta por aparelho → fecha ela
 	keyStack      []keyEntry        // teclas das janelas abertas por cima (ver ui_keys.go)
+	desk          desktop.App       // bandeja (nil se o sistema não tiver)
+	trayLabel     string            // 1º item do menu da bandeja agora
+	hidden        bool              // janela escondida na bandeja
+	focused       bool              // janela em foco (Linux: muda o menu da bandeja)
 	keySeq        int
 }
 

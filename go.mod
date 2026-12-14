@@ -4,12 +4,12 @@ go 1.27.4
 
 require (
 	fyne.io/fyne/v2 v2.8.4
+	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4
 	github.com/gorilla/websocket v1.5.3
 	golang.org/x/sys v0.30.0
 )
 
 require (
-	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4 // indirect
 	github.com/BurntSushi/toml v1.6.0 // indirect
 	github.com/FyshOS/fancyfs v0.0.1 // indirect
 	github.com/anthonynsimon/bild v0.14.0 // indirect

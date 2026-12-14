@@ -154,7 +154,9 @@ Ficam em **Configurações** e são lembradas na próxima vez:
   - **Iniciar com o Windows** (desligado por padrão): abre direto na bandeja, sem mostrar a janela.
 
 Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só traz a janela que já está
-aberta para a frente, em vez de abrir uma segunda cópia.
+aberta para a frente, em vez de abrir uma segunda cópia (Windows, Linux e macOS). No Linux, o menu do ícone
+da bandeja muda com a janela: **Minimizar para a bandeja** com ela aberta e **Mostrar CaptaíServer** com ela
+escondida ou minimizada.
 
 Arquivo: `%APPDATA%\captai-server\config.json` (Windows) ou
 `~/.config/captai-server/config.json` (Linux) ou
@@ -167,7 +169,7 @@ O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil p
 
 | Problema | O que fazer |
 |---|---|
-| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere as regras a cada 2 s (o aviso aparece logo depois de clicar em Cancelar na pergunta do Windows; se ninguém responder, avisa depois de 1 minuto); o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
+| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere as regras a cada 2 s (o aviso aparece logo depois de clicar em Cancelar na pergunta do Windows; se ninguém responder, avisa depois de 1 minuto); o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. **No Linux:** com **UFW** (CachyOS, Ubuntu, Mint, Manjaro), o aviso aparece quando um aparelho tenta conectar e é bloqueado (o programa lê o registro do sistema, o que exige estar no grupo `wheel` ou `adm`); com **firewalld** (Fedora, openSUSE), aparece se a porta estiver bloqueada. O botão **Liberar** pede a sua senha; à mão: `sudo ufw allow 1935/tcp`, ou `sudo firewall-cmd --permanent --add-port=1935/tcp` e `sudo firewall-cmd --reload`. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
 | "Não foi possível abrir a porta 1935" | Outro programa usa a porta (MonaServer, nginx, outro servidor RTMP). Feche-o ou troque a porta em **Configurações**. |
 | "O nome já está em uso" | Dois aparelhos com o mesmo nome. Troque o nome em um deles. |
 | O OBS mostra tela preta | Confira se o nome na Entrada do OBS é igual ao do aparelho (maiúsculas contam) e se "Arquivo local" está desmarcado. |
