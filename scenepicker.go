@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -99,6 +100,16 @@ func matchScore(name, query string) int {
 		return 3
 	}
 	return -1
+}
+
+// noShadowTheme é o tema do programa sem a cor de sombra.
+type noShadowTheme struct{ fyne.Theme }
+
+func (t noShadowTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if n == theme.ColorNameShadow {
+		return color.Transparent
+	}
+	return t.Theme.Color(n, v)
 }
 
 // pickerRows é quantas cenas a lista mostra de uma vez (o resto rola).
@@ -233,7 +244,9 @@ func (p *scenePicker) open(initial string) {
 		p.empty.SetText("Nenhuma cena (OBS desconectado)")
 	}
 
-	body := container.NewStack(p.list, p.empty)
+	// Sem a sombra de rolagem que o Fyne desenha nas bordas da lista.
+	list := container.NewThemeOverride(p.list, noShadowTheme{fyne.CurrentApp().Settings().Theme()})
+	body := container.NewStack(list, p.empty)
 	content := container.NewBorder(p.search, nil, nil, nil, body)
 	p.pop = widget.NewPopUp(content, c)
 
