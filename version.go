@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+// appName é o nome mostrado ao usuário; appID identifica o programa no Fyne
+// e nas notificações do Windows.
+const (
+	appName = "CaptaíServer"
+	appID   = "io.github.arthurv1nicius.captai-server"
+)
+
 // version é a versão do programa. A compilação automática do GitHub troca
 // pelo nome da tag: go build -ldflags "-X main.version=1.2.3".
 var version = "1.1.0"

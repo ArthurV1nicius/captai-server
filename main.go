@@ -53,7 +53,8 @@ func main() {
 		return
 	}
 
-	fa := fyneapp.NewWithID("io.github.arthurv1nicius.captai-server")
+	registerNotificationName()
+	fa := fyneapp.NewWithID(appID)
 	fa.SetIcon(fyne.NewStaticResource("Icon.png", iconPNG))
 	u := newUI(a, fa)
 	u.showReq = showReq
