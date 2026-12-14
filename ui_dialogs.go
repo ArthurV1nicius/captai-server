@@ -58,6 +58,17 @@ func (u *UI) showSettings() {
 		return nil
 	}
 	genPassword := widget.NewButton("Gerar", func() { password.SetText(randomPassword()) })
+
+	closeToTray := widget.NewCheck("Fechar a janela deixa o programa rodando na bandeja", nil)
+	closeToTray.SetChecked(cfg.CloseToTray)
+	autostart := widget.NewCheck("Iniciar com o Windows (abre na bandeja)", nil)
+	autostart.SetChecked(autostartEnabled())
+	checkUpdates := widget.NewCheck("Avisar quando houver versão nova (consulta o GitHub ao abrir)", nil)
+	checkUpdates.SetChecked(cfg.CheckUpdates)
+	program := container.NewVBox(closeToTray, checkUpdates)
+	if autostartSupported() {
+		program.Add(autostart)
+	}
 	passwordBox := container.NewBorder(nil, nil, nil, genPassword, password)
 
 	items := []*widget.FormItem{
@@ -65,6 +76,7 @@ func (u *UI) showSettings() {
 		{Text: "Ir para o ao vivo", Widget: autoLive, HintText: "Desligado por padrão: num voo, um pulo no meio da tomada descarta imagens."},
 		{Text: "Limite de atraso", Widget: limit, HintText: "Pula quando o atraso fica acima disso por 3 s seguidos."},
 		{Text: "Fonte no OBS", Widget: autoCreate, HintText: "Precisa do WebSocket do OBS ligado. Só pergunta se nenhuma fonte do OBS já lê o aparelho."},
+		{Text: "Programa", Widget: program, HintText: "Na bandeja (perto do relógio): clique para abrir, botão direito → Sair para fechar."},
 		{Text: "Senha dos aparelhos", Widget: passwordBox, HintText: "Opcional. Com senha, o endereço do aparelho termina com ?senha=... e quem não souber não conecta."},
 	}
 	d := dialog.NewForm("Configurações", "Salvar", "Cancelar", items, func(ok bool) {
@@ -79,6 +91,13 @@ func (u *UI) showSettings() {
 		}
 		nc.AutoCreate = autoCreate.Checked
 		nc.DevicePassword = strings.TrimSpace(password.Text)
+		nc.CloseToTray = closeToTray.Checked
+		nc.CheckUpdates = checkUpdates.Checked
+		if autostartSupported() && autostart.Checked != autostartEnabled() {
+			if err := setAutostart(autostart.Checked); err != nil {
+				dialog.ShowError(fmt.Errorf("não foi possível mudar o Iniciar com o Windows: %w", err), u.w)
+			}
+		}
 		if err := u.app.SetConfig(nc); err != nil {
 			dialog.ShowError(err, u.w)
 		}

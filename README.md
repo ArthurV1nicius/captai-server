@@ -124,6 +124,16 @@ Ficam em **Configurações** e são lembradas na próxima vez:
   senha não conecta: útil em eventos com Wi-Fi compartilhado. O OBS continua lendo sem senha, pelo
   `127.0.0.1`. Também são aceitos `chave=` e `key=` no lugar de `senha=`.
 
+- **Programa:**
+  - **Fechar a janela deixa o programa rodando na bandeja** (ligado por padrão): o X esconde a janela e o
+    servidor continua recebendo os aparelhos. Para abrir, clique no ícone perto do relógio; para fechar de
+    verdade, botão direito no ícone → **Sair**;
+  - **Avisar quando houver versão nova** (ligado por padrão);
+  - **Iniciar com o Windows** (desligado por padrão): abre direto na bandeja, sem mostrar a janela.
+
+Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só traz a janela que já está
+aberta para a frente, em vez de abrir uma segunda cópia.
+
 Arquivo: `%APPDATA%\servidor-rtmp-obs\config.json` (Windows) ou
 `~/.config/servidor-rtmp-obs/config.json` (Linux).
 

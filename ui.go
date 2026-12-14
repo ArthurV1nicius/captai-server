@@ -37,23 +37,26 @@ type UI struct {
 	ipsAt    time.Time
 	port     int
 
-	serverLabel *widget.Label
-	obsLabel    *widget.Label
-	obsHint     *widget.Label
-	obsWasOn    bool
-	wsSteps     fyne.CanvasObject // passo a passo do WebSocket (OBS desconectado)
-	wsOK        fyne.CanvasObject // linha "WebSocket ligado" (OBS conectado)
-	warnLabel   *widget.Label
-	warnBox     *fyne.Container
-	warnUntil   time.Time
-	warnIsPort  bool
-	fwLabel     *widget.Label
-	fwBox       *fyne.Container
-	fwFixBtn    *widget.Button
-	fwMsg       string            // aviso do Firewall mostrado agora ("" = nenhum)
-	fwDismissed string            // aviso que a pessoa fechou (volta se mudar)
-	fwKick      chan struct{}     // pede uma verificação do Firewall já
-	asking      map[string]func() // pergunta "criar fonte?" aberta por aparelho → fecha ela
+	serverLabel   *widget.Label
+	obsLabel      *widget.Label
+	obsHint       *widget.Label
+	obsWasOn      bool
+	wsSteps       fyne.CanvasObject // passo a passo do WebSocket (OBS desconectado)
+	wsOK          fyne.CanvasObject // linha "WebSocket ligado" (OBS conectado)
+	warnLabel     *widget.Label
+	warnBox       *fyne.Container
+	warnUntil     time.Time
+	warnIsPort    bool
+	fwLabel       *widget.Label
+	fwBox         *fyne.Container
+	fwFixBtn      *widget.Button
+	fwMsg         string        // aviso do Firewall mostrado agora ("" = nenhum)
+	fwDismissed   string        // aviso que a pessoa fechou (volta se mudar)
+	fwKick        chan struct{} // pede uma verificação do Firewall já
+	trayHintShown bool
+	startHidden   bool              // abrir só na bandeja (--minimizado)
+	showReq       chan struct{}     // outra cópia pediu para mostrar a janela
+	asking        map[string]func() // pergunta "criar fonte?" aberta por aparelho → fecha ela
 }
 
 func (u *UI) copy(text string) {
@@ -236,6 +239,8 @@ func (u *UI) run() {
 			select {
 			case <-stop:
 				return
+			case <-u.showReq:
+				fyne.Do(u.showWindow)
 			case <-t.C:
 				list := u.app.hub.Snapshot()
 				fyne.Do(func() { u.refresh(list) })
@@ -246,8 +251,15 @@ func (u *UI) run() {
 		close(stop)
 		u.app.Close()
 	})
+	u.fa.Lifecycle().SetOnStopped(u.app.Close)
 	u.w.SetMaster()
 	u.w.CenterOnScreen()
+	tray := u.setupTray()
+	if u.startHidden && tray {
+		// Iniciou com o Windows: fica só na bandeja até alguém abrir.
+		u.fa.Run()
+		return
+	}
 	u.fa.Lifecycle().SetOnStarted(func() {
 		// Depois que a janela aparece, trazê-la para a frente das outras.
 		go func() {

@@ -24,7 +24,22 @@ var iconPNG []byte
 func main() {
 	console := flag.Bool("sem-janela", false, "roda sem janela, mostrando o estado no terminal")
 	port := flag.Int("porta", 0, "porta RTMP (padrão: a das configurações, 1935)")
+	minimized := flag.Bool("minimizado", false, "abre só na bandeja (usado ao iniciar com o Windows)")
 	flag.Parse()
+
+	// Uma cópia só com janela: abrir de novo mostra a que já está aberta.
+	showReq := make(chan struct{}, 1)
+	if !*console && !singleInstance(func() {
+		select {
+		case showReq <- struct{}{}:
+		default:
+		}
+	}) {
+		return
+	}
+	if !*console {
+		fixAutostartPath()
+	}
 
 	cfg := config.Load()
 	if *port > 0 {
@@ -40,7 +55,10 @@ func main() {
 
 	fa := fyneapp.NewWithID("io.github.arthurv1nicius.servidor-rtmp-obs")
 	fa.SetIcon(fyne.NewStaticResource("Icon.png", iconPNG))
-	newUI(a, fa).run()
+	u := newUI(a, fa)
+	u.showReq = showReq
+	u.startHidden = *minimized
+	u.run()
 }
 
 func runConsole(a *App) {
