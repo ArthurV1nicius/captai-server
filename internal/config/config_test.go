@@ -15,7 +15,13 @@ func useTempConfigDir(t *testing.T) string {
 		t.Setenv("XDG_CONFIG_HOME", dir)
 		t.Setenv("HOME", dir)
 	}
-	return dir
+	// a pasta de configurações muda por sistema (no macOS fica em
+	// ~/Library/Application Support): pergunta ao Go qual é
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base
 }
 
 func TestTrazConfiguracoesDoNomeAntigo(t *testing.T) {
