@@ -1,0 +1,78 @@
+# Compila o programa para Windows e Linux e anexa os arquivos na release.
+#
+# Como usar: no GitHub, crie a release normalmente (Releases → Draft a new
+# release, tag vX.Y.Z) SEM anexar nada e clique em Publish. Em alguns minutos
+# este workflow anexa:
+#   - ServidorRTMP-OBS.exe                  (Windows 10/11, 64 bits)
+#   - servidor-rtmp-obs-linux-amd64.tar.gz  (Linux, 64 bits)
+# A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Versão
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          V="${TAG#v}"
+          echo "V=$V" >> "$GITHUB_ENV"
+          # 1.2.3 → 1,2,3,0 para o FILEVERSION
+          IFS=. read -r A B C <<< "${V%%-*}"
+          NUM="${A:-0},${B:-0},${C:-0},0"
+          sed -i -E "s/^(FILEVERSION|PRODUCTVERSION) .*/\1 $NUM/; s/\"(FileVersion|ProductVersion)\", \"[^\"]*\"/\"\1\", \"$V\"/" winres/app.rc
+          grep -E "VERSION|Version" winres/app.rc
+      - name: Ícone e versão no .exe
+        run: windres -O coff -i winres/app.rc -o rsrc_windows_amd64.syso
+      - name: Testes
+        run: go test ./...
+        env:
+          CGO_ENABLED: "1"
+      - name: Compilar
+        run: go build -ldflags "-H windowsgui -s -w -X main.version=$V" -o ServidorRTMP-OBS.exe .
+        env:
+          CGO_ENABLED: "1"
+      - name: Anexar na release
+        run: gh release upload "${{ github.event.release.tag_name }}" ServidorRTMP-OBS.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Dependências do Fyne
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
+      - name: Testes
+        run: go test ./...
+      - name: Compilar
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          go build -ldflags "-s -w -X main.version=${TAG#v}" -o servidor-rtmp-obs .
+          tar czf servidor-rtmp-obs-linux-amd64.tar.gz servidor-rtmp-obs README.md LICENSE
+      - name: Anexar na release
+        run: gh release upload "${{ github.event.release.tag_name }}" servidor-rtmp-obs-linux-amd64.tar.gz --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

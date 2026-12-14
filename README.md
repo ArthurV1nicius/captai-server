@@ -9,6 +9,11 @@ com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 - Não decodifica vídeo: só recebe e repassa pacotes. Usa CPU e RAM quase nulas.
 - Windows e Linux. No Windows é só executar o `.exe`, sem instalar nada.
 
+![Janela do programa com um aparelho conectado](docs/tela-principal.png)
+
+**Download:** na página de [Releases](https://github.com/ArthurV1nicius/servidor-rtmp-obs/releases/latest),
+baixe o `ServidorRTMP-OBS.exe` (Windows) ou o `servidor-rtmp-obs-linux-amd64.tar.gz` (Linux).
+
 ## Como usar
 
 1. Abra o programa. Na primeira vez o Windows pergunta sobre o firewall: clique em **Permitir**
@@ -155,6 +160,17 @@ O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil p
 
 ## Compilar
 
+### Compilação automática (GitHub Actions)
+
+Não é preciso compilar à mão para lançar uma versão. No GitHub, em **Releases → Draft a new release**, crie a
+tag `vX.Y.Z` (ex.: `v1.1.0`), escreva as notas **sem anexar arquivos** e clique em **Publish release**. Em
+alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda os testes, compila o `.exe` do
+Windows (com ícone e a versão da tag) e o binário do Linux, e anexa os dois na release. O andamento aparece
+na aba **Actions** do repositório. A cada envio para o `main`, o [`testes.yml`](.github/workflows/testes.yml)
+roda os testes no Linux.
+
+### À mão
+
 Precisa do **Go 1.24+**. A janela usa o [Fyne](https://fyne.io), que precisa de um compilador C (cgo).
 
 ### Windows
@@ -222,3 +238,8 @@ Para simular Wi-Fi ruim: no Windows, a ferramenta *clumsy*; no Linux, `tc qdisc 
 - Cada leitor tem sua própria fila: o aparelho nunca espera por um leitor lento.
 - Aparelho sem enviar dados por 8 s é considerado desconectado.
 - Cliente obs-websocket v5 próprio (`internal/obsws`).
+
+## Licença
+
+[MIT](LICENSE): pode usar, copiar, modificar e distribuir, inclusive comercialmente, mantendo o aviso de
+copyright.

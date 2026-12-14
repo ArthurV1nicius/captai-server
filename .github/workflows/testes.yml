@@ -1,0 +1,22 @@
+# Roda os testes a cada envio para o GitHub.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Dependências do Fyne
+        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev ffmpeg
+      - name: go vet
+        run: go vet ./...
+      - name: Testes
+        run: go test ./...
