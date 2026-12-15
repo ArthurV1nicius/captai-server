@@ -3,7 +3,7 @@
 As versões e os arquivos para baixar ficam em
 [Releases](https://github.com/ArthurV1nicius/captai-server/releases).
 
-## Próxima versão
+## v1.3.2 (15/12/2026)
 
 - **Criar fonte no OBS:** clicar numa cena da lista agora sempre a escolhe. Antes, o clique na cena
   que já estava destacada não fazia nada.
