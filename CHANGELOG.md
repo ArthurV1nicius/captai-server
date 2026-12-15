@@ -3,6 +3,16 @@
 As versões e os arquivos para baixar ficam em
 [Releases](https://github.com/ArthurV1nicius/captai-server/releases).
 
+## Próxima versão
+
+- **Criar fonte no OBS:** clicar numa cena da lista agora sempre a escolhe. Antes, o clique na cena
+  que já estava destacada não fazia nada.
+- **Criar fonte no OBS:** a cena lembrada da última vez é esquecida se não existir mais no OBS
+  (apagada ou renomeada). Nesse caso, a pergunta já vem com "Na cena atual" marcado. Se a cena
+  escolhida sumir do OBS com a janela aberta, o campo é limpo.
+- **Barra de baixo:** o recado sobre o OBS (por exemplo, "O OBS parece fechado") não fica mais quase
+  apagado no tema escuro.
+
 ## v1.3.1 (15/12/2026)
 
 - **Linux, notificações:** aparecem com o nome **CaptaíServer** (antes, `io.github.arthurv1nicius...`) e

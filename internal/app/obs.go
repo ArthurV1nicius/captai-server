@@ -356,6 +356,13 @@ func (o *OBSManager) Scenes() []string {
 	return append([]string(nil), o.scenes...)
 }
 
+// SetScenesForTest troca a lista de cenas sem OBS (só para testes).
+func (o *OBSManager) SetScenesForTest(scenes []string) {
+	o.mu.Lock()
+	o.scenes = append([]string(nil), scenes...)
+	o.mu.Unlock()
+}
+
 // streamOf devolve o nome do aparelho lido por um endereço rtmp://.../live/<nome>.
 func streamOf(input string) string {
 	u, err := url.Parse(strings.TrimSpace(input))

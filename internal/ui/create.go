@@ -162,6 +162,24 @@ func (u *UI) rememberChoice(scene string, muted bool) {
 	}
 }
 
+// forgetScene apaga a cena lembrada (se ainda for ela) da configuração.
+func (u *UI) forgetScene(scene string) {
+	if cfg := u.app.Config(); cfg.Scene == scene {
+		cfg.Scene = ""
+		_ = u.app.SetConfig(cfg)
+	}
+}
+
+// hasScene diz se a cena está na lista do OBS.
+func hasScene(scenes []string, scene string) bool {
+	for _, s := range scenes {
+		if s == scene {
+			return true
+		}
+	}
+	return false
+}
+
 // showCreateDialog pergunta a cena e o áudio antes de criar a fonte no OBS.
 // auto = aberta sozinha porque o aparelho acabou de conectar.
 func (u *UI) showCreateDialog(name string, auto bool) dialog.Dialog {
@@ -280,6 +298,13 @@ func (u *UI) newSourceOptions(cfg config.Config) *sourceOptions {
 	})
 	o.where.Horizontal = true
 	o.where.Required = true
+	// A cena lembrada da última vez pode ter sido apagada ou renomeada no
+	// OBS: nesse caso ela é esquecida e a fonte vai para a cena atual. Lista
+	// vazia = cenas ainda não lidas; aí a lembrança fica.
+	if cfg.Scene != "" && len(o.picker.options) > 0 && !hasScene(o.picker.options, cfg.Scene) {
+		u.forgetScene(cfg.Scene)
+		cfg.Scene = ""
+	}
 	if cfg.Scene != "" {
 		o.picker.SetText(cfg.Scene)
 		o.where.SetSelected(optChooseScene)

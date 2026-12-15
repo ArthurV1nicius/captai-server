@@ -26,13 +26,12 @@ type scenePicker struct {
 	current bool            // oferece "(cena atual)" como primeira opção
 	options []string
 
-	pop      *widget.PopUp
-	search   *searchEntry
-	list     *widget.List
-	empty    *widget.Label
-	shown    []sceneItem // itens filtrados, na ordem da lista
-	sel      int         // item destacado em shown (-1 = nenhum)
-	selByKey bool        // Select() feito pelo programa, não por clique
+	pop    *widget.PopUp
+	search *searchEntry
+	list   *widget.List
+	empty  *widget.Label
+	shown  []sceneItem // itens filtrados, na ordem da lista
+	sel    int         // item destacado em shown (-1 = nenhum)
 }
 
 type sceneItem struct {
@@ -169,9 +168,7 @@ func (p *scenePicker) highlight(i int) {
 	}
 	p.list.Refresh()
 	if i >= 0 && i < len(p.shown) {
-		p.selByKey = true
 		p.list.Select(i)
-		p.selByKey = false
 		p.list.ScrollTo(i)
 	} else {
 		p.list.UnselectAll()
@@ -225,20 +222,18 @@ func (p *scenePicker) open(initial string) {
 	}
 	p.list = widget.NewList(
 		func() int { return len(p.shown) },
-		func() fyne.CanvasObject { return widget.NewLabel("") },
+		func() fyne.CanvasObject { return newSceneRow(p) },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
+			l := o.(*sceneRow)
+			l.id = i
 			if i < len(p.shown) {
 				l.SetText(p.shown[i].label)
 				l.TextStyle = fyne.TextStyle{Italic: p.shown[i].value == "" && p.current}
 				l.Refresh()
 			}
 		})
-	p.list.OnSelected = func(i widget.ListItemID) {
-		if !p.selByKey {
-			p.choose(i)
-		}
-	}
+	// O clique é tratado pela própria linha (sceneRow.Tapped): o OnSelected
+	// do Fyne não dispara ao clicar na linha que já está destacada.
 	p.empty = widget.NewLabelWithStyle("Nenhuma cena encontrada", fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
 	if len(p.options) == 0 && !p.current {
 		p.empty.SetText("Nenhuma cena (OBS desconectado)")
@@ -285,10 +280,30 @@ func (p *scenePicker) SetOptions(opts []string) {
 		return
 	}
 	p.options = opts
+	// a cena escolhida sumiu do OBS (apagada ou renomeada): limpa o campo
+	if t := strings.TrimSpace(p.Text); t != "" && len(opts) > 0 && !hasScene(opts, t) {
+		p.SetText("")
+	}
 	if p.pop != nil && p.pop.Visible() {
 		p.refilter()
 	}
 }
+
+// sceneRow é uma linha da lista. Clicar nela escolhe a cena, mesmo que ela
+// já esteja destacada (o Fyne não avisa o clique numa linha já selecionada).
+type sceneRow struct {
+	widget.Label
+	p  *scenePicker
+	id widget.ListItemID
+}
+
+func newSceneRow(p *scenePicker) *sceneRow {
+	r := &sceneRow{p: p}
+	r.ExtendBaseWidget(r)
+	return r
+}
+
+func (r *sceneRow) Tapped(*fyne.PointEvent) { r.p.choose(r.id) }
 
 // searchEntry é a caixa de busca; repassa ↑ ↓ Enter Esc para a lista.
 type searchEntry struct {

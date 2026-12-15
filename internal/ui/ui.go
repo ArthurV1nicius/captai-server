@@ -170,7 +170,8 @@ func newUI(a *app.App, fa fyne.App) *UI {
 	u.obsLabel = widget.NewLabelWithStyle("OBS: desligado", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	u.obsHint = widget.NewLabel("")
 	u.obsHint.Wrapping = fyne.TextWrapWord
-	u.obsHint.Importance = widget.LowImportance
+	// cor normal: o LowImportance deixava o texto apagado demais no tema escuro
+	u.obsHint.TextStyle = fyne.TextStyle{Italic: true}
 	settingsBtn := widget.NewButtonWithIcon("Configurações", theme.SettingsIcon(), u.showSettings)
 	logBtn := widget.NewButtonWithIcon("Registro", theme.DocumentIcon(), u.showLog)
 	// cinza claro (o LowImportance quase some no tema escuro)
