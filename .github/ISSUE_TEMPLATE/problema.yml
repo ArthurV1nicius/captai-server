@@ -1,0 +1,51 @@
+name: Problema
+description: Algo não funciona como deveria
+labels: [problema]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar! Quanto mais detalhes, mais rápido dá para resolver.
+  - type: textarea
+    id: oque
+    attributes:
+      label: O que aconteceu?
+      description: O que você fez, o que esperava e o que aconteceu de verdade.
+    validations:
+      required: true
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribuição e ambiente (só Linux)
+      placeholder: "ex.: CachyOS, KDE Plasma, Wayland"
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do CaptaíServer
+      description: Aparece embaixo, ao lado do botão Registro.
+      placeholder: "ex.: v1.2.1"
+    validations:
+      required: true
+  - type: input
+    id: aparelho
+    attributes:
+      label: Aparelho e app que envia o vídeo
+      placeholder: "ex.: DJI Mini 4 Pro com o DJI Fly; celular com o PRISM Live"
+  - type: textarea
+    id: registro
+    attributes:
+      label: Trecho do Registro
+      description: No programa, botão Registro → Copiar tudo, e cole aqui as linhas de quando o problema aconteceu. Confira se não há senha no texto.
+      render: text

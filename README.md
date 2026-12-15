@@ -21,8 +21,14 @@ do seu sistema:
 | Sistema | Arquivo |
 |---|---|
 | Windows 10 ou 11 (64 bits) | `CaptaiServer.exe` |
-| Linux (64 bits, x86) | `captai-server-linux-amd64.tar.gz` |
+| Linux 64 bits (Ubuntu 22.04, Debian 12, Mint 21, Fedora 36 ou mais novos) | `captai-server-linux-amd64.tar.gz` |
 | macOS 12 ou mais novo (Intel e Apple Silicon) | `CaptaiServer-macos.zip` |
+
+No Arch, CachyOS, Manjaro e EndeavourOS também dá para instalar pelo AUR, quando o pacote estiver
+publicado: `paru -S captai-server` (veja [`packaging/aur`](packaging/aur/LEIAME.md)).
+
+Para conferir se o download veio inteiro, a release traz o `SHA256SUMS.txt` com a soma de cada arquivo:
+`sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux e macOS) ou `Get-FileHash CaptaiServer.exe` (PowerShell).
 
 ### Windows
 
@@ -32,8 +38,18 @@ Execute o `CaptaiServer.exe`. Na primeira vez o Windows pergunta sobre o firewal
 
 ### Linux
 
-Extraia o `.tar.gz` e execute o `captai-server`. Não precisa de nada além do ambiente gráfico. Se o
-firewall do sistema bloquear os aparelhos, o programa avisa e oferece o botão **Liberar**
+Extraia o `.tar.gz` e execute o `captai-server`. Não precisa de nada além do ambiente gráfico.
+
+Para o programa aparecer no **menu de aplicativos**, com o ícone, rode na pasta extraída:
+
+```sh
+./instalar.sh
+```
+
+Ele copia o programa para `~/.local/bin` e cria o atalho, sem pedir senha e sem mexer fora da sua pasta
+pessoal. Depois, a pasta extraída pode ser apagada. Para remover: `./desinstalar.sh`.
+
+Se o firewall do sistema bloquear os aparelhos, o programa avisa e oferece o botão **Liberar**
 (veja [Firewall](#firewall)).
 
 ### macOS (experimental)
@@ -165,18 +181,19 @@ O botão **Configurações** abre um painel com quatro blocos. As escolhas são 
 - **Aparelhos**
   - **Porta** (padrão 1935).
   - **Senha dos aparelhos** (vazia por padrão; o botão **Gerar** cria uma). Com senha, o endereço do
-    aparelho fica `rtmp://IP:1935/live/nome?senha=...` (o programa já mostra o endereço completo) e quem
-    não souber a senha não conecta: útil em eventos com Wi-Fi compartilhado. O OBS continua lendo sem
-    senha, pelo `127.0.0.1`. Também são aceitos `chave=` e `key=` no lugar de `senha=`.
+    aparelho fica `rtmp://IP:1935/live/nome?senha=...` e quem não souber a senha não conecta: útil em
+    eventos com Wi-Fi compartilhado. O OBS continua lendo sem senha, pelo `127.0.0.1`. Também são aceitos
+    `chave=` e `key=` no lugar de `senha=`. Na janela, a senha aparece como `••••••` (para não vazar se a
+    tela estiver sendo transmitida ou gravada): o botão de olho mostra, e o **Copiar** copia o endereço
+    completo.
 - **Ao vivo automático**: pulo automático para o ao vivo e o limite de atraso (desligado por padrão).
 - **OBS**: **Perguntar se quer criar a fonte no OBS** quando um aparelho conectar (desligado por padrão).
 - **Programa**
   - **Fechar a janela deixa o programa rodando na bandeja** (ligado por padrão): o X esconde a janela e o
     servidor continua recebendo os aparelhos. Para abrir, clique no ícone perto do relógio; para fechar
     de verdade, use **Sair** no menu do ícone.
-  - **Avisar quando houver versão nova** (ligado por padrão): 10 s depois de abrir (e a cada 12 h) o
-    programa consulta a última release no GitHub; se houver uma mais nova, mostra uma barra com o botão
-    **Baixar**. A versão atual aparece embaixo, ao lado do botão **Registro**.
+  - **Avisar quando houver versão nova** (ligado por padrão): veja [Atualizações](#atualizações). A versão
+    atual aparece embaixo, ao lado do botão **Registro**.
   - **Iniciar com o Windows** (só no Windows, desligado por padrão): abre direto na bandeja, sem mostrar
     a janela.
 
@@ -199,6 +216,23 @@ primeira vez.
   **Mostrar CaptaíServer** com ela escondida ou minimizada.
 - O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), atualizado ao vivo. **Copiar
   tudo** copia o texto, útil para pedir ajuda.
+
+## Atualizações
+
+Com **Avisar quando houver versão nova** ligado (o padrão), o programa consulta a última release no GitHub
+10 s depois de abrir e a cada 12 h. Se houver uma mais nova, aparece uma barra no topo da janela:
+
+- **Windows e Linux:** **Atualizar agora** baixa a versão nova, confere a soma SHA256 do arquivo, testa se
+  ela roda, troca o programa e reinicia, já na versão nova. Com aparelhos conectados, o programa pergunta
+  antes: a transmissão para por alguns segundos e os aparelhos reconectam sozinhos. A versão anterior fica
+  guardada até a nova abrir; se a nova não abrir, a anterior volta sozinha e avisa. **Ver novidades** abre
+  a página da release.
+- **macOS:** **Ver atualização** abre a página da release, para baixar à mão.
+- **Linux instalado pelo AUR** (ou em outra pasta do sistema): o programa só avisa; atualize pelo
+  gerenciador de pacotes (`paru -Syu`).
+
+A atualização automática só funciona a partir da primeira versão que a trouxe: quem está numa versão
+anterior baixa essa primeira à mão, como antes.
 
 ## Firewall
 
@@ -237,8 +271,11 @@ captai-server/
 ├── main.go               início do programa (com janela ou --sem-janela)
 ├── rsrc_windows_amd64.syso   ícone e versão do .exe (gerado a partir de assets/app.rc)
 ├── assets/               Icon.png (janela), Icon.ico e app.rc (.exe do Windows)
+├── CHANGELOG.md          o que mudou em cada versão
 ├── docs/                 imagens do README
 ├── scripts/              macos-app.sh: monta o .app do macOS
+├── packaging/linux/      atalho do menu, instalar.sh e desinstalar.sh (vão no .tar.gz)
+├── packaging/aur/        PKGBUILD do AUR e como publicar
 ├── cmd/genicon/          gera os ícones
 ├── .github/workflows/    testes e compilação das releases
 └── internal/
@@ -246,6 +283,7 @@ captai-server/
     ├── ui/               janela (Fyne): aparelhos, tutorial, configurações, registro, bandeja
     ├── firewall/         firewall do Windows e do Linux (UFW e firewalld)
     ├── system/           cópia única, iniciar com o Windows, trazer a janela para a frente
+    ├── update/           atualização automática (Windows e Linux)
     ├── rtmp/             servidor RTMP
     ├── obsws/            cliente do WebSocket do OBS
     ├── config/           configurações salvas
@@ -264,12 +302,16 @@ Em alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda
 release:
 
 - o `.exe` do Windows, com ícone e a versão da tag;
-- o binário do Linux;
+- o `.tar.gz` do Linux, compilado num container do Ubuntu 22.04 (um passo confere que o programa exige no
+  máximo a glibc 2.35, para abrir em distros mais antigas);
 - o `.app` do macOS (Intel e Apple Silicon num arquivo só, montado por
-  [`scripts/macos-app.sh`](scripts/macos-app.sh)).
+  [`scripts/macos-app.sh`](scripts/macos-app.sh));
+- por último, o `SHA256SUMS.txt`. A atualização automática só oferece a versão nova quando ele já está na
+  release, ou seja, depois que todos os arquivos foram anexados.
 
 O andamento aparece na aba **Actions** do repositório. A cada envio para o `main`, o
-[`testes.yml`](.github/workflows/testes.yml) roda os testes no Linux. O
+[`testes.yml`](.github/workflows/testes.yml) roda os testes no Linux e no Windows, compila o Linux do jeito
+da release e testa o `instalar.sh`. O
 [`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido (**Actions → Teste no macOS →
 Run workflow**): roda os testes num Mac, monta o `.app` e confere se o servidor abre a porta (sem janela:
 os Macs do GitHub não têm placa de vídeo).
@@ -277,7 +319,8 @@ os Macs do GitHub não têm placa de vídeo).
 ### Compilar à mão
 
 Precisa do **Go 1.27** ou mais novo. A janela usa o [Fyne](https://fyne.io), que precisa de um
-compilador C (cgo). Todos os comandos são rodados na raiz do projeto.
+compilador C (cgo). Todos os comandos são rodados na raiz do projeto. Sem `-X main.version=...`, a versão
+fica `dev` e o programa não procura versão nova. `captai-server --versao` mostra a versão.
 
 **Windows.** Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e rode:
 
