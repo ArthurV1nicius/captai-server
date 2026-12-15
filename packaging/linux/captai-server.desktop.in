@@ -1,0 +1,15 @@
+# Modelo do atalho do menu. O instalar.sh (que traz uma cópia deste texto) e o
+# PKGBUILD do AUR trocam @EXEC@ pelo caminho do programa e instalam como
+# io.github.arthurv1nicius.captai-server.desktop (o mesmo identificador das
+# notificações, para o KDE/GNOME mostrarem o nome e o ícone do programa).
+[Desktop Entry]
+Type=Application
+Name=CaptaíServer
+GenericName=Servidor RTMP para OBS
+Comment=Recebe o vídeo de drones e celulares e entrega ao OBS
+Exec="@EXEC@"
+Icon=captai-server
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=rtmp;obs;drone;dji;stream;transmissão;
+StartupNotify=true

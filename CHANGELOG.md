@@ -5,6 +5,15 @@ As versões e os arquivos para baixar ficam em
 
 ## Ainda não lançado
 
+- **Linux, notificações:** aparecem com o nome **CaptaíServer** (antes, `io.github.arthurv1nicius...`) e
+  somem sozinhas depois de alguns segundos (antes, ficavam na tela até alguém fechar). O nome e o ícone
+  aparecem com o atalho instalado pelo `instalar.sh` ou pelo AUR.
+- **Linux:** o `.tar.gz` não traz mais o modelo do atalho (`captai-server.desktop`), que dava o erro
+  "Não foi possível encontrar o programa '@EXEC@'" ao ser clicado. O `instalar.sh` cria o atalho sozinho,
+  agora com o nome `io.github.arthurv1nicius.captai-server.desktop`, e apaga o da v1.3.0.
+
+## v1.3.0 (15/12/2026)
+
 - **Atualização automática no Windows e no Linux:** o botão **Atualizar agora** baixa a versão nova, confere
   a soma SHA256, troca o programa e reinicia. Se a versão nova não abrir, a anterior volta sozinha. Com
   aparelhos conectados, o programa pergunta antes. No macOS, o botão **Ver atualização** abre a página.

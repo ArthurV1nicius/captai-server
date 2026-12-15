@@ -40,14 +40,17 @@ Execute o `CaptaiServer.exe`. Na primeira vez o Windows pergunta sobre o firewal
 
 Extraia o `.tar.gz` e execute o `captai-server`. Não precisa de nada além do ambiente gráfico.
 
-Para o programa aparecer no **menu de aplicativos**, com o ícone, rode na pasta extraída:
+Para o programa aparecer no **menu de aplicativos**, com o ícone, abra um terminal na pasta extraída (no
+Dolphin: botão direito num espaço vazio → **Abrir terminal aqui**) e rode:
 
 ```sh
 ./instalar.sh
 ```
 
-Ele copia o programa para `~/.local/bin` e cria o atalho, sem pedir senha e sem mexer fora da sua pasta
-pessoal. Depois, a pasta extraída pode ser apagada. Para remover: `./desinstalar.sh`.
+O `instalar.sh` precisa ser rodado pelo terminal: clicar duas vezes nele normalmente abre o editor de
+texto. Ele copia o programa para `~/.local/bin` e cria o atalho, sem pedir senha e sem mexer fora da sua
+pasta pessoal. Com o atalho instalado, as notificações aparecem com o nome e o ícone do CaptaíServer.
+Depois, a pasta extraída pode ser apagada. Para remover: `./desinstalar.sh`.
 
 Se o firewall do sistema bloquear os aparelhos, o programa avisa e oferece o botão **Liberar**
 (veja [Firewall](#firewall)).

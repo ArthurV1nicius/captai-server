@@ -80,8 +80,8 @@ func (u *UI) closeWindow() {
 	u.hideToTray()
 	if !u.trayHintShown {
 		u.trayHintShown = true
-		u.fa.SendNotification(fyne.NewNotification("CaptaíServer continua rodando",
-			"Os aparelhos continuam conectando. Para abrir, clique no ícone perto do relógio; para fechar, clique com o botão direito nele e escolha Sair."))
+		system.Notify(u.fa, "CaptaíServer continua rodando",
+			"Os aparelhos continuam conectando. Para abrir, clique no ícone perto do relógio; para fechar, clique com o botão direito nele e escolha Sair.")
 	}
 }
 

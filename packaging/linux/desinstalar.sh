@@ -4,6 +4,7 @@
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 
 rm -f "$HOME/.local/bin/captai-server" \
+	"$DATA/applications/io.github.arthurv1nicius.captai-server.desktop" \
 	"$DATA/applications/captai-server.desktop" \
 	"$DATA/icons/hicolor/512x512/apps/captai-server.png"
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"fyne.io/fyne/v2"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -36,4 +37,9 @@ func RegisterNotificationName(appID, appName string, iconPNG []byte) {
 		}
 	}
 	_ = k.SetStringValue("IconUri", icon)
+}
+
+// Notify mostra uma notificação do sistema.
+func Notify(fa fyne.App, title, body string) {
+	fa.SendNotification(fyne.NewNotification(title, body))
 }

@@ -38,8 +38,9 @@ package() {
 	cd "$pkgname-$pkgver"
 	install -Dm755 captai-server "$pkgdir/usr/bin/captai-server"
 	install -Dm644 assets/Icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/captai-server.png"
-	sed 's|@EXEC@|captai-server|' packaging/linux/captai-server.desktop |
-		install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/captai-server.desktop"
+	# o nome do atalho é o identificador do programa (nome e ícone nas notificações)
+	grep -v '^#' packaging/linux/captai-server.desktop.in | sed 's|@EXEC@|captai-server|' |
+		install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/io.github.arthurv1nicius.captai-server.desktop"
 	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 	install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

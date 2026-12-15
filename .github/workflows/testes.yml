@@ -55,13 +55,20 @@ jobs:
           [ "$(printf '%s\n2.35\n' "$MAX" | sort -V | tail -1)" = "2.35" ]
       - name: Instalar e desinstalar
         run: |
-          mkdir pacote && cp captai-server packaging/linux/* pacote/ && cp assets/Icon.png pacote/captai-server.png
+          mkdir pacote && cp captai-server packaging/linux/instalar.sh packaging/linux/desinstalar.sh pacote/
+          cp assets/Icon.png pacote/captai-server.png
           export HOME=$(mktemp -d)
           sh pacote/instalar.sh
-          test -x "$HOME/.local/bin/captai-server"
-          desktop-file-validate "$HOME/.local/share/applications/captai-server.desktop"
+          D="$HOME/.local/share/applications/io.github.arthurv1nicius.captai-server.desktop"
+          desktop-file-validate "$D"
+          # o atalho aponta para o programa instalado
+          EXE=$(sed -n 's/^Exec="\(.*\)"$/\1/p' "$D")
+          test "$("$EXE" --versao)" = "9.9.9"
+          # o atalho criado pelo instalar.sh é igual ao modelo (fora o Exec)
+          diff <(grep -v '^Exec=' "$D") <(grep -v '^#' packaging/linux/captai-server.desktop.in | grep -v '^Exec=')
           sh pacote/desinstalar.sh
-          test ! -e "$HOME/.local/bin/captai-server"
+          test ! -e "$HOME/.local/bin/captai-server" && test ! -e "$D"
+        shell: bash
 
   windows:
     runs-on: windows-latest

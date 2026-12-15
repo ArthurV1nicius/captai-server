@@ -101,12 +101,14 @@ jobs:
           [ "$(printf '%s\n2.35\n' "$MAX" | sort -V | tail -1)" = "2.35" ]
       - name: Montar o .tar.gz
         run: |
-          cp packaging/linux/captai-server.desktop packaging/linux/instalar.sh packaging/linux/desinstalar.sh .
+          # sem o modelo do atalho: o instalar.sh cria o atalho sozinho
+          cp packaging/linux/instalar.sh packaging/linux/desinstalar.sh .
           cp assets/Icon.png captai-server.png
           chmod 755 captai-server instalar.sh desinstalar.sh
-          tar czf captai-server-linux-amd64.tar.gz captai-server captai-server.desktop captai-server.png \
+          tar czf captai-server-linux-amd64.tar.gz captai-server captai-server.png \
             instalar.sh desinstalar.sh README.md LICENSE
           tar tzvf captai-server-linux-amd64.tar.gz
+          ! tar tzf captai-server-linux-amd64.tar.gz | grep -q '\.desktop'
       - uses: actions/upload-artifact@v4
         with:
           name: linux
