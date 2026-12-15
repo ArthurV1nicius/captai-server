@@ -133,10 +133,10 @@ func (u *UI) showFirewallHelp() {
 			"2. Clique em **Alterar configurações**.\n" +
 			"3. Procure **CaptaíServer** (ou **CaptaiServer**) e marque **Privada** (e **Pública**, " +
 			"se a rede estiver como Pública). Se houver mais de um, marque todos.\n" +
-			"4. Se ele não estiver na lista: **Permitir outro aplicativo… → Procurar…** e escolha o arquivo abaixo.\n" +
+			"4. Se ele não estiver na lista: **Permitir outro aplicativo… > Procurar…** e escolha o arquivo abaixo.\n" +
 			"5. Clique em **OK**.\n\n" +
 			"**Rede marcada como Pública?** Em casa ou no estúdio, prefira marcar a rede como Privada: " +
-			"**Configurações → Rede e Internet → Wi-Fi** (ou **Ethernet**) → clique na rede → " +
+			"**Configurações > Rede e Internet > Wi-Fi** (ou **Ethernet**) > clique na rede > " +
 			"**Tipo de perfil de rede: Privada**.\n\n" +
 			"O aviso some sozinho poucos segundos depois de liberar.")
 	text.Wrapping = fyne.TextWrapWord

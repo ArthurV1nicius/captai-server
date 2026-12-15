@@ -19,34 +19,53 @@ import (
 	"github.com/ArthurV1nicius/captai-server/internal/netinfo"
 	"github.com/ArthurV1nicius/captai-server/internal/system"
 	"github.com/ArthurV1nicius/captai-server/internal/ui"
+	"github.com/ArthurV1nicius/captai-server/internal/update"
 )
 
 //go:embed assets/Icon.png
 var iconPNG []byte
 
 // version é a versão do programa. A compilação automática do GitHub troca
-// pelo nome da tag: go build -ldflags "-X main.version=1.2.3".
-var version = "1.1.0"
+// pelo nome da tag: go build -ldflags "-X main.version=1.2.3". Compilado à
+// mão fica "dev" (e não procura versão nova).
+var version = "dev"
 
 func main() {
 	console := flag.Bool("sem-janela", false, "roda sem janela, mostrando o estado no terminal")
 	port := flag.Int("porta", 0, "porta RTMP (padrão: a das configurações, 1935)")
 	minimized := flag.Bool("minimizado", false, "abre só na bandeja (usado ao iniciar com o Windows)")
+	showVersion := flag.Bool("versao", false, "mostra a versão e sai")
+	updatedFrom := flag.String("atualizado", "", "uso interno: aberto pela atualização automática (versão anterior)")
+	updateFailed := flag.String("atualizacao-falhou", "", "uso interno: a versão nova não abriu")
 	flag.Parse()
 	app.Version = version
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 
 	// Uma cópia só com janela: abrir de novo mostra a que já está aberta.
 	showReq := make(chan struct{}, 1)
-	if !*console && !system.SingleInstance(func() {
+	show := func() {
 		select {
 		case showReq <- struct{}{}:
 		default:
 		}
-	}) {
-		return
 	}
 	if !*console {
+		first := system.SingleInstance(show)
+		// Depois de atualizar, a cópia anterior pode ainda estar fechando.
+		for i := 0; !first && *updatedFrom != "" && i < 25; i++ {
+			time.Sleep(200 * time.Millisecond)
+			first = system.SingleInstance(show)
+		}
+		if !first {
+			return
+		}
 		system.FixAutostartPath()
+		if exe, err := system.ExePath(); err == nil {
+			update.Cleanup(exe, *updatedFrom != "")
+		}
 	}
 
 	cfg := config.Load()
@@ -64,7 +83,21 @@ func main() {
 	system.RegisterNotificationName(app.ID, app.Name, iconPNG)
 	fa := fyneapp.NewWithID(app.ID)
 	fa.SetIcon(fyne.NewStaticResource("Icon.png", iconPNG))
-	ui.Run(a, fa, showReq, *minimized)
+	restart := ui.Run(a, fa, ui.Options{
+		ShowReq:      showReq,
+		StartHidden:  *minimized && *updatedFrom == "",
+		UpdatedFrom:  *updatedFrom,
+		UpdateFailed: *updateFailed,
+	})
+	if restart.Exe != "" {
+		// Atualização instalada: solta a cópia única, abre a versão nova e
+		// volta a anterior se a nova não abrir.
+		a.Close()
+		system.ReleaseInstance()
+		if err := update.Finish(restart.Exe, version, restart.Version); err != nil {
+			fmt.Fprintln(os.Stderr, "atualização:", err)
+		}
+	}
 }
 
 func runConsole(a *app.App) {

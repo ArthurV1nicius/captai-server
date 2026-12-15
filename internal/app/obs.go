@@ -36,7 +36,7 @@ type OBSManager struct {
 	kickCh   chan struct{}
 }
 
-const enableHint = "Para ligar: no OBS, Ferramentas → Configurações do servidor WebSocket → Ativar servidor WebSocket."
+const enableHint = "Para ligar: no OBS, Ferramentas > Configurações do servidor WebSocket > Ativar servidor WebSocket."
 
 // NewOBSManager cria o gerenciador (ainda sem conectar).
 func NewOBSManager(a *App) *OBSManager {
@@ -102,7 +102,7 @@ func (o *OBSManager) Run() {
 			st := OBSStatus{Text: "OBS: desligado", Hint: enableHint}
 			switch {
 			case errors.Is(err, obsws.ErrAuth):
-				st.Hint = "A senha do WebSocket do OBS não confere com a salva nas configurações do OBS. Abra Ferramentas → Configurações do servidor WebSocket e clique em Aplicar."
+				st.Hint = "A senha do WebSocket do OBS não confere com a salva nas configurações do OBS. Abra Ferramentas > Configurações do servidor WebSocket e clique em Aplicar."
 			case s.Found && !s.Enabled:
 				st.Hint = "O servidor WebSocket está desativado no OBS. " + enableHint
 			case s.Found && s.Enabled:

@@ -26,7 +26,8 @@ const releasesAPI = "https://api.github.com/repos/ArthurV1nicius/captai-server/r
 // ReleaseInfo é a última versão publicada no GitHub.
 type ReleaseInfo struct {
 	Version string
-	URL     string
+	URL     string            // página da release
+	Assets  map[string]string // arquivo anexado → endereço de download
 }
 
 // latestRelease consulta a última versão publicada no GitHub.
@@ -50,11 +51,19 @@ func latestRelease(ctx context.Context) (ReleaseInfo, error) {
 		HTMLURL    string `json:"html_url"`
 		Draft      bool   `json:"draft"`
 		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+		} `json:"assets"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return ReleaseInfo{}, err
 	}
-	return ReleaseInfo{Version: strings.TrimPrefix(r.TagName, "v"), URL: r.HTMLURL}, nil
+	info := ReleaseInfo{Version: strings.TrimPrefix(r.TagName, "v"), URL: r.HTMLURL, Assets: map[string]string{}}
+	for _, a := range r.Assets {
+		info.Assets[a.Name] = a.URL
+	}
+	return info, nil
 }
 
 // newerVersion diz se a versão a é mais nova que b ("1.10.0" > "1.9.2").
@@ -84,6 +93,10 @@ func versionParts(v string) [3]int {
 // CheckUpdates consulta o GitHub 10 s depois de abrir e depois a cada 12 h,
 // enquanto a opção estiver ligada. found é chamado quando há versão nova.
 func (a *App) CheckUpdates(found func(ReleaseInfo)) {
+	if Version == "dev" {
+		a.Logf("Versão de desenvolvimento: não procura versão nova.")
+		return
+	}
 	wait := 10 * time.Second
 	for {
 		select {

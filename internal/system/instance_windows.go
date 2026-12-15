@@ -4,6 +4,8 @@ package system
 
 import (
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -34,25 +36,47 @@ func SingleInstance(show func()) bool {
 		}
 		return false
 	}
-	// m fica aberto até o programa fechar.
+	instanceMu = m
 	evName, _ := windows.UTF16PtrFromString(instanceEvent)
 	ev, err := windows.CreateEvent(nil, 0, 0, evName) // reinício automático
 	if err != nil {
 		return true
 	}
+	instanceEv = ev
 	go func() {
 		for {
-			if r, _ := windows.WaitForSingleObject(ev, windows.INFINITE); r == windows.WAIT_OBJECT_0 {
-				show()
-			} else {
+			r, _ := windows.WaitForSingleObject(ev, windows.INFINITE)
+			if r != windows.WAIT_OBJECT_0 || instanceReleased.Load() {
+				windows.CloseHandle(ev)
 				return
 			}
+			show()
 		}
 	}()
 	return true
 }
 
-// AutostartSupported diz se a opção "Iniciar com o Windows" existe aqui.
+var (
+	instanceMu       windows.Handle
+	instanceEv       windows.Handle
+	instanceReleased atomic.Bool
+)
+
+// ReleaseInstance solta a cópia única (para a versão nova, depois de uma
+// atualização, poder abrir enquanto esta termina de fechar).
+func ReleaseInstance() {
+	if instanceEv != 0 {
+		instanceReleased.Store(true)
+		windows.SetEvent(instanceEv) // acorda a espera, que fecha o evento
+		instanceEv = 0
+		time.Sleep(100 * time.Millisecond)
+	}
+	if instanceMu != 0 {
+		windows.CloseHandle(instanceMu)
+		instanceMu = 0
+	}
+}
+
 func AutostartSupported() bool { return true }
 
 // AutostartEnabled diz se o programa está para iniciar com o Windows.

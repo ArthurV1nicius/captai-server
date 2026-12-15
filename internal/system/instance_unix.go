@@ -39,6 +39,7 @@ func SingleInstance(show func()) bool {
 		return true // sem o canal, segue sem cópia única
 	}
 	_ = os.Chmod(path, 0o600)
+	instanceLn = ln
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -50,4 +51,16 @@ func SingleInstance(show func()) bool {
 		}
 	}()
 	return true
+}
+
+var instanceLn net.Listener
+
+// ReleaseInstance solta a cópia única (para a versão nova, depois de uma
+// atualização, poder abrir enquanto esta termina de fechar).
+func ReleaseInstance() {
+	if instanceLn != nil {
+		instanceLn.Close()
+		os.Remove(instanceSocket())
+		instanceLn = nil
+	}
 }

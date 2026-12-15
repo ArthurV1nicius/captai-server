@@ -41,6 +41,7 @@ func (u *UI) showSettings() {
 		return nil
 	}
 	password := newKeyEntry(esc)
+	password.Password = true // o olho do campo mostra a senha
 	password.SetPlaceHolder("sem senha")
 	password.SetText(cfg.DevicePassword)
 	password.Validator = func(s string) error {

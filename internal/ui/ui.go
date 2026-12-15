@@ -5,11 +5,11 @@ package ui
 import (
 	"fmt"
 	"image/color"
-	"net/url"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
@@ -76,20 +76,44 @@ type UI struct {
 	hidden        bool              // janela escondida na bandeja
 	focused       bool              // janela em foco (Linux: muda o menu da bandeja)
 	keySeq        int
+	showPass      bool // senha visível no endereço (começa escondida)
+	updatedFrom   string
+	updateFailed  string
+	updProgress   *widget.ProgressBar
+	updNotes      *widget.Button
+	updClose      *widget.Button
+	updating      bool
+	restart       Restart
 }
 
 func (u *UI) copy(text string) {
 	u.fa.Clipboard().SetContent(text)
 }
 
+// Options são as escolhas da linha de comando para a janela.
+type Options struct {
+	ShowReq      chan struct{} // outra cópia pediu para mostrar a janela
+	StartHidden  bool          // abrir só na bandeja (--minimizado)
+	UpdatedFrom  string        // aberto pela atualização automática: versão anterior
+	UpdateFailed string        // a atualização para esta versão não abriu
+}
+
+// Restart é o que fazer depois que a janela fecha: com Exe preenchido, a
+// atualização foi instalada e a versão nova (Version) precisa ser aberta.
+type Restart struct {
+	Exe     string
+	Version string
+}
+
 // Run abre a janela do programa e só volta quando ele fecha.
-// showReq recebe um aviso quando outra cópia pede para mostrar a janela;
-// startHidden abre só na bandeja (--minimizado).
-func Run(a *app.App, fa fyne.App, showReq chan struct{}, startHidden bool) {
+func Run(a *app.App, fa fyne.App, opt Options) Restart {
 	u := newUI(a, fa)
-	u.showReq = showReq
-	u.startHidden = startHidden
+	u.showReq = opt.ShowReq
+	u.startHidden = opt.StartHidden
+	u.updatedFrom = opt.UpdatedFrom
+	u.updateFailed = opt.UpdateFailed
 	u.run()
+	return u.restart
 }
 
 func newUI(a *app.App, fa fyne.App) *UI {
@@ -105,7 +129,7 @@ func newUI(a *app.App, fa fyne.App) *UI {
 	ws := widget.NewRichTextFromMarkdown(
 		"Serve para o programa **criar a fonte sozinho**, mostrar **qual fonte lê cada aparelho** e, no " +
 			"**Ir para o ao vivo**, esvaziar também o buffer do OBS. Sem ele, todo o resto funciona.\n\n" +
-			"1. No OBS: **Ferramentas → Configurações do servidor WebSocket**.\n" +
+			"1. No OBS: **Ferramentas > Configurações do servidor WebSocket**.\n" +
 			"2. Marque **Ativar servidor WebSocket**.\n" +
 			"3. Deixe a **porta** e a **senha** como estão: o programa lê as duas sozinho (o OBS precisa estar neste PC).\n" +
 			"4. Clique em **OK**. Em poucos segundos a barra de baixo mostra **OBS: conectado**.")
@@ -149,24 +173,17 @@ func newUI(a *app.App, fa fyne.App) *UI {
 	u.obsHint.Importance = widget.LowImportance
 	settingsBtn := widget.NewButtonWithIcon("Configurações", theme.SettingsIcon(), u.showSettings)
 	logBtn := widget.NewButtonWithIcon("Registro", theme.DocumentIcon(), u.showLog)
-	versionLabel := widget.NewLabel("v" + app.Version)
-	versionLabel.Importance = widget.LowImportance
+	// cinza claro (o LowImportance quase some no tema escuro)
+	versionText := canvas.NewText("v"+app.Version, theme.Color(theme.ColorNamePlaceHolder))
+	versionText.TextSize = theme.TextSize() * 0.9
+	versionLabel := container.NewCenter(container.NewPadded(versionText))
 	status := container.NewBorder(nil, nil,
 		container.NewHBox(u.serverLabel, widget.NewSeparator(), u.obsLabel),
 		container.NewHBox(versionLabel, logBtn, settingsBtn),
 		u.obsHint)
 
 	// ---------- aviso de versão nova ----------
-	u.updLabel = widget.NewLabel("")
-	u.updLabel.Wrapping = fyne.TextWrapWord
-	u.updLabel.Importance = widget.SuccessImportance
-	u.updBtn = widget.NewButtonWithIcon("Baixar", theme.DownloadIcon(), nil)
-	u.updBtn.Importance = widget.HighImportance
-	closeUpd := widget.NewButtonWithIcon("", theme.CancelIcon(), func() { u.updBox.Hide() })
-	closeUpd.Importance = widget.LowImportance
-	u.updBox = container.NewBorder(nil, nil, widget.NewIcon(theme.InfoIcon()),
-		container.NewHBox(u.updBtn, closeUpd), u.updLabel)
-	u.updBox.Hide()
+	u.buildUpdateBar()
 	go a.CheckUpdates(func(r app.ReleaseInfo) { fyne.Do(func() { u.showUpdate(r) }) })
 
 	// ---------- aviso ----------
@@ -210,15 +227,28 @@ func newUI(a *app.App, fa fyne.App) *UI {
 	return u
 }
 
-// showUpdate mostra a barra "versão nova disponível".
-func (u *UI) showUpdate(r app.ReleaseInfo) {
-	u.updLabel.SetText(fmt.Sprintf("Versão %s disponível (esta é a %s). Baixe o .exe novo na página e troque pelo atual.", r.Version, app.Version))
-	u.updBtn.OnTapped = func() {
-		if link, err := url.Parse(r.URL); err == nil {
-			_ = u.fa.OpenURL(link)
-		}
+// shownAddress é o endereço como aparece na tela: a senha fica escondida
+// até a pessoa clicar no olho (o botão Copiar copia o endereço completo).
+func (u *UI) shownAddress(addr string) string {
+	if u.showPass {
+		return addr
 	}
-	u.updBox.Show()
+	return maskPassword(addr)
+}
+
+// maskPassword troca a senha do endereço por bolinhas.
+func maskPassword(addr string) string {
+	if i := strings.Index(addr, "?senha="); i >= 0 {
+		return addr[:i] + "?senha=••••••"
+	}
+	return addr
+}
+
+// hgap é um espaço horizontal fixo.
+func hgap(w float32) fyne.CanvasObject {
+	r := canvas.NewRectangle(color.Transparent)
+	r.SetMinSize(fyne.NewSize(w, 0))
+	return r
 }
 
 func (u *UI) showWarning(msg string) {
@@ -244,12 +274,26 @@ func (u *UI) refreshTutorial(force bool) {
 	if len(ips) == 0 {
 		u.addrBox.Add(widget.NewLabel("Nenhuma rede encontrada. Conecte o PC ao Wi-Fi ou ao cabo de rede."))
 	}
+	hasPass := u.app.Config().DevicePassword != ""
 	for _, ip := range ips {
 		addr := u.app.DeviceURL(ip, "nome-do-dispositivo")
-		l := widget.NewLabelWithStyle(addr, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+		l := widget.NewLabelWithStyle(u.shownAddress(addr), fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 		l.Selectable = true
 		btn := widget.NewButtonWithIcon("Copiar", theme.ContentCopyIcon(), func() { u.copy(addr) })
-		u.addrBox.Add(container.NewBorder(nil, nil, nil, btn, l))
+		buttons := container.NewHBox(hgap(theme.Padding()*2), btn)
+		if hasPass {
+			icon := theme.VisibilityIcon()
+			if u.showPass {
+				icon = theme.VisibilityOffIcon()
+			}
+			eye := widget.NewButtonWithIcon("", icon, func() {
+				u.showPass = !u.showPass
+				u.refreshTutorial(true)
+			})
+			eye.Importance = widget.LowImportance
+			buttons = container.NewHBox(hgap(theme.Padding()*2), eye, btn)
+		}
+		u.addrBox.Add(container.NewBorder(nil, nil, nil, buttons, l))
 	}
 	if len(ips) > 1 {
 		hint := widget.NewLabel("Há mais de uma rede: use o endereço da rede em que o aparelho está.")
@@ -259,7 +303,7 @@ func (u *UI) refreshTutorial(force bool) {
 	}
 
 	steps := widget.NewRichTextFromMarkdown(fmt.Sprintf(
-		"1. No OBS: **Fontes → + → Fonte de mídia** e dê um nome.\n"+
+		"1. No OBS: **Fontes > + > Fonte de mídia** e dê um nome.\n"+
 			"2. **Desmarque \"Arquivo local\".**\n"+
 			"3. **Entrada:** `rtmp://127.0.0.1:%d/live/<nome>` (o mesmo nome usado no aparelho)\n"+
 			"4. **Tamanho do buffer de rede (MB):** `0`\n"+
@@ -322,6 +366,7 @@ func (u *UI) run() {
 			time.Sleep(150 * time.Millisecond)
 			fyne.Do(func() { system.BringToFront(u.w) })
 		}()
+		u.afterUpdate()
 	})
 	u.w.ShowAndRun()
 }
