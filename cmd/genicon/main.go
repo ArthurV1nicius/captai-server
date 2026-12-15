@@ -1,5 +1,5 @@
-// genicon gera os ícones do programa: Icon.png (512 px, usado pela janela)
-// e Icon.ico (16 a 256 px, embutido no .exe do Windows).
+// genicon gera os ícones do programa (rodar na raiz do projeto): assets/Icon.png (512 px, usado pela janela)
+// e assets/Icon.ico (16 a 256 px, embutido no .exe do Windows).
 //
 //	go run ./cmd/genicon
 package main
@@ -100,8 +100,8 @@ func writeICO(path string, sizes []int) {
 }
 
 func main() {
-	if err := os.WriteFile("Icon.png", encodePNG(draw(512)), 0o644); err != nil {
+	if err := os.WriteFile("assets/Icon.png", encodePNG(draw(512)), 0o644); err != nil {
 		panic(err)
 	}
-	writeICO("Icon.ico", []int{16, 20, 24, 32, 40, 48, 64, 128, 256})
+	writeICO("assets/Icon.ico", []int{16, 20, 24, 32, 40, 48, 64, 128, 256})
 }

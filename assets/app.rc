@@ -1,0 +1,32 @@
+// Recursos do .exe do Windows (CaptaíServer): ícone e informações de versão.
+// Gerar o .syso a partir da pasta do projeto (o Go embute sozinho no build):
+//   windres -O coff -i assets/app.rc -o rsrc_windows_amd64.syso
+#pragma code_page(65001)
+
+1 ICON "assets/Icon.ico"
+
+1 VERSIONINFO
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041604B0"
+    BEGIN
+      VALUE "CompanyName", "ArthurV1nicius"
+      VALUE "Comments", "Servidor RTMP para OBS"
+      VALUE "FileDescription", "CaptaíServer"
+      VALUE "FileVersion", "1.1.0"
+      VALUE "InternalName", "CaptaiServer"
+      VALUE "OriginalFilename", "CaptaiServer.exe"
+      VALUE "ProductName", "CaptaíServer"
+      VALUE "ProductVersion", "1.1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0416, 1200
+  END
+END

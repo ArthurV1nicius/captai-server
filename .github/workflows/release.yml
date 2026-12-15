@@ -40,10 +40,10 @@ jobs:
           # 1.2.3 → 1,2,3,0 para o FILEVERSION
           IFS=. read -r A B C <<< "${V%%-*}"
           NUM="${A:-0},${B:-0},${C:-0},0"
-          sed -i -E "s/^(FILEVERSION|PRODUCTVERSION) .*/\1 $NUM/; s/\"(FileVersion|ProductVersion)\", \"[^\"]*\"/\"\1\", \"$V\"/" winres/app.rc
-          grep -E "VERSION|Version" winres/app.rc
+          sed -i -E "s/^(FILEVERSION|PRODUCTVERSION) .*/\1 $NUM/; s/\"(FileVersion|ProductVersion)\", \"[^\"]*\"/\"\1\", \"$V\"/" assets/app.rc
+          grep -E "VERSION|Version" assets/app.rc
       - name: Ícone e versão no .exe
-        run: windres -O coff -i winres/app.rc -o rsrc_windows_amd64.syso
+        run: windres -O coff -i assets/app.rc -o rsrc_windows_amd64.syso
       - name: Testes
         run: go test ./...
         env:

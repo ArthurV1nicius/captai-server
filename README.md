@@ -5,42 +5,66 @@
 Recebe o vídeo de **drones DJI, celulares ou qualquer aparelho RTMP** e entrega ao **OBS Studio**
 com o **menor atraso possível**. Não precisa de VLC, nginx nem MonaServer.
 
-- Vários aparelhos ao mesmo tempo, cada um com seu nome: `rtmp://IP-DO-PC:1935/live/nome-do-dispositivo`
+- Vários aparelhos ao mesmo tempo, cada um com seu nome: `rtmp://IP-DO-PC:1935/live/nome-do-dispositivo`.
 - A janela mostra o tutorial, a lista de aparelhos conectados, o **atraso** de cada um e um botão
   **Ir para o ao vivo**.
 - Não decodifica vídeo: só recebe e repassa pacotes. Usa CPU e RAM quase nulas.
-- Windows, Linux e macOS (Intel e Apple Silicon, **experimental**). No Windows é só executar o `.exe`, sem instalar nada.
+- Windows, Linux e macOS (**experimental**). Não precisa instalar: é só executar.
 
 ![Janela do programa com um aparelho conectado](docs/tela-principal.png)
 
-**Download:** na página de [Releases](https://github.com/ArthurV1nicius/captai-server/releases/latest),
-baixe o `CaptaiServer.exe` (Windows), o `captai-server-linux-amd64.tar.gz` (Linux) ou o
-`CaptaiServer-macos.zip` (macOS 12 ou mais novo, Intel e Apple Silicon).
+## Download
 
-> **macOS é experimental.** O programa compila e passa nos testes num Mac (servidor RTMP e comunicação com
-> o OBS), e o servidor funciona, mas a janela ainda não foi vista num Mac de verdade: os Macs usados nos
-> testes automáticos não têm placa de vídeo para abri-la. Se você usar no Mac, conte como foi em
+Na página de [Releases](https://github.com/ArthurV1nicius/captai-server/releases/latest), baixe o arquivo
+do seu sistema:
+
+| Sistema | Arquivo |
+|---|---|
+| Windows 10 ou 11 (64 bits) | `CaptaiServer.exe` |
+| Linux (64 bits, x86) | `captai-server-linux-amd64.tar.gz` |
+| macOS 12 ou mais novo (Intel e Apple Silicon) | `CaptaiServer-macos.zip` |
+
+### Windows
+
+Execute o `CaptaiServer.exe`. Na primeira vez o Windows pergunta sobre o firewall: clique em **Permitir**
+(rede privada). Se a pergunta for recusada, o programa avisa e oferece o botão **Liberar**
+(veja [Firewall](#firewall)).
+
+### Linux
+
+Extraia o `.tar.gz` e execute o `captai-server`. Não precisa de nada além do ambiente gráfico. Se o
+firewall do sistema bloquear os aparelhos, o programa avisa e oferece o botão **Liberar**
+(veja [Firewall](#firewall)).
+
+### macOS (experimental)
+
+> O programa compila e passa nos testes num Mac (servidor RTMP e comunicação com o OBS), e o servidor
+> funciona, mas a janela ainda não foi vista num Mac de verdade: os Macs usados nos testes automáticos não
+> têm placa de vídeo para abri-la. Se você usar no Mac, conte como foi em
 > [Issues](https://github.com/ArthurV1nicius/captai-server/issues).
 
-**Primeira vez no macOS:** abra o `.zip` e arraste o **CaptaiServer** para a pasta **Aplicativos**. O
-programa não tem a assinatura paga da Apple, então na primeira vez o Mac diz que não pode verificá-lo.
-Clique em **OK**, vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o
-CaptaiServer e clique em **Abrir mesmo assim**. Nas próximas vezes ele abre direto. Se o Mac perguntar se o
-programa pode receber conexões ou acessar a rede local, clique em **Permitir**: sem isso os aparelhos não
-conectam. No macOS a "bandeja" é o ícone na barra de menus, no topo da tela.
+1. Abra o `.zip` **no próprio Mac** (extraído em outro sistema e copiado para o Mac, o programa pode
+   não abrir) e arraste o **CaptaiServer** para a pasta **Aplicativos**.
+2. O programa não tem a assinatura paga da Apple, então na primeira vez o Mac diz que não pode verificá-lo.
+   Clique em **OK**, vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o
+   CaptaiServer e clique em **Abrir mesmo assim**. Nas próximas vezes ele abre direto.
+3. Se o Mac perguntar se o programa pode receber conexões ou acessar a rede local, clique em **Permitir**:
+   sem isso os aparelhos não conectam.
+
+No macOS a "bandeja" é o ícone na barra de menus, no topo da tela.
 
 ## Como usar
 
-1. Abra o programa. Na primeira vez o Windows pergunta sobre o firewall: clique em **Permitir**
-   (rede privada). Se a pessoa recusar, o programa avisa e oferece o botão **Liberar**.
+1. Abra o programa.
 2. No aparelho, use o endereço mostrado no topo da janela, trocando `nome-do-dispositivo` por um nome
    seu, por exemplo `rtmp://192.168.0.10:1935/live/drone`.
    - No app DJI: **Transmissão ao vivo → RTMP personalizado** (o nome do menu muda conforme o app).
    - O celular ou o controle precisa estar na **mesma rede Wi-Fi** que o PC.
    - Cada aparelho precisa de um nome diferente. Se dois usarem o mesmo nome, o segundo é recusado
      e a janela mostra um aviso.
-3. No OBS, crie uma **Fonte de mídia** para cada aparelho (veja abaixo). O endereço é
-   `rtmp://127.0.0.1:1935/live/<nome>`; o botão **Copiar URL do OBS** copia o endereço pronto.
+3. No OBS, crie uma **Fonte de mídia** para cada aparelho (veja abaixo) ou deixe o programa criar
+   sozinho. O endereço é `rtmp://127.0.0.1:1935/live/<nome>`; o botão **Copiar URL do OBS** copia o
+   endereço pronto.
 
 ### Fonte de mídia no OBS (uma vez por aparelho)
 
@@ -62,21 +86,23 @@ Com o **WebSocket do OBS** ligado (OBS 28 ou mais novo: **Ferramentas → Config
 WebSocket → Ativar servidor WebSocket**), o programa:
 
 - mostra **OBS: conectado** na barra de baixo;
-- mostra em cada aparelho qual fonte do OBS lê o vídeo dele; se nenhuma lê (por exemplo, se a fonte foi
-  apagada no OBS), aparece o botão **Criar no OBS**. Ele pergunta a cena (**Na cena atual** ou
-  **Escolher a cena**, com a lista de cenas do OBS sempre em dia) e se quer **Silenciar o áudio do aparelho** (desmarcado no começo; a última escolha é lembrada), e cria a fonte `RTMP – <nome>` com as
-  configurações acima (se já existir uma fonte lendo o aparelho, mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar);
-- pode **perguntar** se você quer criar a fonte quando um aparelho conecta (em **Configurações**, desligado
-  por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho, abre dentro da janela do programa
-  se ele estiver em primeiro plano, ou numa janelinha própria no
-  centro da tela (mesmo com o programa minimizado)
-  e vem com a última cena e a última opção de áudio usadas. "Agora não" só pergunta de novo quando o
-  aparelho reconectar; o botão **Criar no OBS** continua disponível. Se o aparelho desconectar com a
-  pergunta aberta, ela fecha sozinha;
+- mostra em cada aparelho qual fonte do OBS lê o vídeo dele. Se nenhuma lê (por exemplo, se a fonte foi
+  apagada no OBS), aparece o botão **Criar no OBS**, que pergunta:
+  - a cena: **Na cena atual** ou **Escolher a cena** (com a lista de cenas do OBS sempre em dia);
+  - se quer **Silenciar o áudio do aparelho** (a última escolha é lembrada).
+
+  Ele cria a fonte `RTMP – <nome>` com as configurações acima. Se já existir uma fonte lendo o aparelho,
+  mesmo criada à mão com outro nome, só corrige as configurações, sem duplicar;
+- pode **perguntar** se você quer criar a fonte quando um aparelho conecta (em **Configurações**,
+  desligado por padrão). A pergunta só aparece se nenhuma fonte do OBS já lê o aparelho. Ela abre dentro
+  da janela do programa se ele estiver em primeiro plano, ou numa janelinha própria no centro da tela
+  (mesmo com o programa minimizado), e vem com a última cena e a última opção de áudio usadas.
+  **Agora não** só pergunta de novo quando o aparelho reconectar, e o botão **Criar no OBS** continua
+  disponível. Se o aparelho desconectar com a pergunta aberta, ela fecha sozinha;
 - reinicia a Fonte de mídia ao apertar **Ir para o ao vivo**, para esvaziar o buffer do próprio OBS.
 
-A porta e a senha são lidas das configurações do próprio OBS, no mesmo PC. A fonte nunca é apagada quando
-o aparelho desconecta, para não perder a posição e o tamanho na cena.
+A porta e a senha do WebSocket são lidas das configurações do próprio OBS, no mesmo PC. A fonte nunca é
+apagada quando o aparelho desconecta, para não perder a posição e o tamanho na cena.
 
 ## Atraso e "Ir para o ao vivo"
 
@@ -116,10 +142,6 @@ O aviso fica mais 10 s depois que o sinal volta, e o card conta as falhas dos ú
 também para o **Registro**. Nos primeiros 10 s da conexão o atraso e a taxa não são avaliados (o aparelho
 costuma mandar uma rajada ao conectar).
 
-O atraso entre a câmera e o PC (link do drone e codificação no app DJI, ~0,5 s) acontece antes de o
-vídeo chegar ao PC e não pode ser medido pelo programa. Para medir o atraso total, filme com o drone
-um cronômetro na tela do PC e compare com o que aparece no OBS.
-
 ### Atraso esperado
 
 | Etapa | Atraso típico |
@@ -131,123 +153,178 @@ um cronômetro na tela do PC e compare com o que aparece no OBS.
 | OBS (Fonte de mídia sem buffer) | 100–300 ms |
 | **Total no OBS** | **~0,5–1,2 s** |
 
+O atraso entre a câmera e o PC (link do drone e codificação no app DJI) acontece antes de o vídeo chegar
+ao PC e não pode ser medido pelo programa. Para medir o atraso total, filme com o drone um cronômetro na
+tela do PC e compare com o que aparece no OBS.
+
 ## Configurações
 
-Ficam em **Configurações** e são lembradas na próxima vez:
+O botão **Configurações** abre um painel com quatro blocos. As escolhas são lembradas na próxima vez.
+**Salvar** grava; **Esc** ou um clique fora do painel fecha sem salvar.
 
-- **Porta** (padrão 1935);
-- **Pulo automático para o ao vivo** e o limite (desligado por padrão);
-- **Perguntar se quer criar a fonte no OBS** quando um aparelho conectar (desligado por padrão). A cena e o
-  áudio são escolhidos na pergunta, e a última escolha é lembrada;
-- **Senha dos aparelhos** (vazia por padrão). Com senha, o endereço do aparelho fica
-  `rtmp://IP:1935/live/nome?senha=...` (o programa já mostra o endereço completo) e quem não souber a
-  senha não conecta: útil em eventos com Wi-Fi compartilhado. O OBS continua lendo sem senha, pelo
-  `127.0.0.1`. Também são aceitos `chave=` e `key=` no lugar de `senha=`.
-
-- **Programa:**
+- **Aparelhos**
+  - **Porta** (padrão 1935).
+  - **Senha dos aparelhos** (vazia por padrão; o botão **Gerar** cria uma). Com senha, o endereço do
+    aparelho fica `rtmp://IP:1935/live/nome?senha=...` (o programa já mostra o endereço completo) e quem
+    não souber a senha não conecta: útil em eventos com Wi-Fi compartilhado. O OBS continua lendo sem
+    senha, pelo `127.0.0.1`. Também são aceitos `chave=` e `key=` no lugar de `senha=`.
+- **Ao vivo automático**: pulo automático para o ao vivo e o limite de atraso (desligado por padrão).
+- **OBS**: **Perguntar se quer criar a fonte no OBS** quando um aparelho conectar (desligado por padrão).
+- **Programa**
   - **Fechar a janela deixa o programa rodando na bandeja** (ligado por padrão): o X esconde a janela e o
-    servidor continua recebendo os aparelhos. Para abrir, clique no ícone perto do relógio; para fechar de
-    verdade, botão direito no ícone → **Sair**;
-  - **Avisar quando houver versão nova** (ligado por padrão): 10 s depois de abrir (e a cada 12 h) o programa
-    consulta a última release no GitHub; se houver uma mais nova, mostra uma barra com o botão **Baixar**.
-    A versão atual aparece embaixo, ao lado do botão Registro;
-  - **Iniciar com o Windows** (desligado por padrão): abre direto na bandeja, sem mostrar a janela.
+    servidor continua recebendo os aparelhos. Para abrir, clique no ícone perto do relógio; para fechar
+    de verdade, use **Sair** no menu do ícone.
+  - **Avisar quando houver versão nova** (ligado por padrão): 10 s depois de abrir (e a cada 12 h) o
+    programa consulta a última release no GitHub; se houver uma mais nova, mostra uma barra com o botão
+    **Baixar**. A versão atual aparece embaixo, ao lado do botão **Registro**.
+  - **Iniciar com o Windows** (só no Windows, desligado por padrão): abre direto na bandeja, sem mostrar
+    a janela.
 
-Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) só traz a janela que já está
-aberta para a frente, em vez de abrir uma segunda cópia (Windows, Linux e macOS). No Linux, o menu do ícone
-da bandeja muda com a janela: **Minimizar para a bandeja** com ela aberta e **Mostrar CaptaíServer** com ela
-escondida ou minimizada.
+Arquivo das configurações:
 
-Arquivo: `%APPDATA%\captai-server\config.json` (Windows) ou
-`~/.config/captai-server/config.json` (Linux) ou
-`~/Library/Application Support/captai-server/config.json` (macOS). Quem usava a versão com o nome antigo
-("Servidor RTMP → OBS") tem as configurações trazidas sozinhas na primeira vez.
+| Sistema | Local |
+|---|---|
+| Windows | `%APPDATA%\captai-server\config.json` |
+| Linux | `~/.config/captai-server/config.json` |
+| macOS | `~/Library/Application Support/captai-server/config.json` |
 
-O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), útil para descobrir problemas.
+Quem usava a versão com o nome antigo ("Servidor RTMP → OBS") tem as configurações trazidas sozinhas na
+primeira vez.
+
+### Bandeja, cópia única e Registro
+
+- Abrir o programa de novo com ele já aberto (inclusive escondido na bandeja) traz a janela que já está
+  aberta para a frente, em vez de abrir uma segunda cópia (Windows, Linux e macOS).
+- No Linux, o menu do ícone da bandeja muda com a janela: **Minimizar para a bandeja** com ela aberta e
+  **Mostrar CaptaíServer** com ela escondida ou minimizada.
+- O botão **Registro** mostra o que aconteceu (conexões, quedas, erros), atualizado ao vivo. **Copiar
+  tudo** copia o texto, útil para pedir ajuda.
+
+## Firewall
+
+Se o firewall do sistema bloquear a porta, os aparelhos não conectam. O programa tenta descobrir isso
+sozinho e mostra um aviso no topo da janela com o botão **Liberar**.
+
+| Sistema | O que o programa faz | Liberar à mão |
+|---|---|---|
+| **Windows** | Confere as regras do Firewall do Windows a cada 2 s. O aviso aparece logo depois de clicar em Cancelar na pergunta do Windows (se ninguém responder, avisa depois de 1 minuto). **Liberar** pede permissão de administrador. | O aviso mostra o passo a passo. |
+| **Linux com UFW** (CachyOS, Ubuntu, Mint, Manjaro) | O aviso aparece quando um aparelho tenta conectar e é bloqueado, com o IP dele. O programa lê o registro do sistema (`journalctl -k`), o que exige estar no grupo `wheel` ou `adm`, e o registro do UFW ligado (`sudo ufw logging low`, o padrão). **Liberar** pede a sua senha. | `sudo ufw allow 1935/tcp` |
+| **Linux com firewalld** (Fedora, openSUSE) | O aviso aparece se a porta estiver bloqueada em todas as zonas ativas. **Liberar** pede a sua senha. | `sudo firewall-cmd --permanent --add-port=1935/tcp` e `sudo firewall-cmd --reload` |
+| **macOS** | Não confere: o Mac pergunta na primeira vez (clique em **Permitir**). | **Ajustes do Sistema → Rede → Firewall → Opções** |
+
+O firewall de antivírus (Kaspersky, Norton…) o programa não consegue ver. Redes de "convidado" e algumas
+redes públicas bloqueiam a comunicação entre aparelhos, mesmo com o firewall liberado.
 
 ## Problemas comuns
 
 | Problema | O que fazer |
 |---|---|
-| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Se o Firewall do Windows estiver bloqueando, o programa mostra um aviso no topo da janela com o botão **Liberar** (pede permissão de administrador) e o passo a passo para liberar à mão. Ele confere as regras a cada 2 s (o aviso aparece logo depois de clicar em Cancelar na pergunta do Windows; se ninguém responder, avisa depois de 1 minuto); o firewall de antivírus (Kaspersky, Norton…) ele não consegue ver. **No Linux:** com **UFW** (CachyOS, Ubuntu, Mint, Manjaro), o aviso aparece quando um aparelho tenta conectar e é bloqueado (o programa lê o registro do sistema, o que exige estar no grupo `wheel` ou `adm`); com **firewalld** (Fedora, openSUSE), aparece se a porta estiver bloqueada. O botão **Liberar** pede a sua senha; à mão: `sudo ufw allow 1935/tcp`, ou `sudo firewall-cmd --permanent --add-port=1935/tcp` e `sudo firewall-cmd --reload`. Redes de "convidado" e algumas redes públicas bloqueiam a comunicação entre aparelhos. |
+| O aparelho não conecta | Confira se está na mesma rede Wi-Fi que o PC e se usou o IP mostrado na janela. Veja também [Firewall](#firewall). |
 | "Não foi possível abrir a porta 1935" | Outro programa usa a porta (MonaServer, nginx, outro servidor RTMP). Feche-o ou troque a porta em **Configurações**. |
 | "O nome já está em uso" | Dois aparelhos com o mesmo nome. Troque o nome em um deles. |
 | O OBS mostra tela preta | Confira se o nome na Entrada do OBS é igual ao do aparelho (maiúsculas contam) e se "Arquivo local" está desmarcado. |
 | O atraso fica crescendo | Wi-Fi fraco: aproxime o controle do roteador, ou use a rede 5 GHz. Aperte **Ir para o ao vivo**. Baixar a resolução ou o bitrate no app ajuda. |
 | "OBS: desligado" | Normal se o WebSocket do OBS não estiver ligado: ele só é usado para criar fontes e reiniciar o buffer do OBS. |
 | Vários IPs no topo | O PC está em mais de uma rede. Use o IP da rede em que o aparelho está. |
+| A janela "sumiu" | Ela está na bandeja (ícone perto do relógio). Abrir o programa de novo também a traz de volta. |
 
-## Compilar
+## Para desenvolvedores
+
+### Estrutura do projeto
+
+```
+captai-server/
+├── main.go               início do programa (com janela ou --sem-janela)
+├── rsrc_windows_amd64.syso   ícone e versão do .exe (gerado a partir de assets/app.rc)
+├── assets/               Icon.png (janela), Icon.ico e app.rc (.exe do Windows)
+├── docs/                 imagens do README
+├── scripts/              macos-app.sh: monta o .app do macOS
+├── cmd/genicon/          gera os ícones
+├── .github/workflows/    testes e compilação das releases
+└── internal/
+    ├── app/              núcleo: servidor, OBS, sinal dos aparelhos, verificação de versão nova
+    ├── ui/               janela (Fyne): aparelhos, tutorial, configurações, registro, bandeja
+    ├── firewall/         firewall do Windows e do Linux (UFW e firewalld)
+    ├── system/           cópia única, iniciar com o Windows, trazer a janela para a frente
+    ├── rtmp/             servidor RTMP
+    ├── obsws/            cliente do WebSocket do OBS
+    ├── config/           configurações salvas
+    └── netinfo/          IPs do PC na rede local
+```
+
+O `rsrc_windows_amd64.syso` precisa ficar na raiz, ao lado do `main.go`: é de lá que o Go o embute no
+`.exe`. Os arquivos que só valem para um sistema terminam em `_windows.go`, `_linux.go`, `_unix.go` ou
+`_other.go`.
 
 ### Compilação automática (GitHub Actions)
 
-Não é preciso compilar à mão para lançar uma versão. No GitHub, em **Releases → Draft a new release**, crie a
-tag `vX.Y.Z` (ex.: `v1.1.0`), escreva as notas **sem anexar arquivos** e clique em **Publish release**. Em
-alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda os testes, compila o `.exe` do
-Windows (com ícone e a versão da tag), o binário do Linux e o `.app` do macOS (Intel e Apple Silicon num
-arquivo só, montado por [`scripts/macos-app.sh`](scripts/macos-app.sh)), e anexa os três na release. O andamento aparece
-na aba **Actions** do repositório. A cada envio para o `main`, o [`testes.yml`](.github/workflows/testes.yml)
-roda os testes no Linux. O [`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido
-(**Actions → Teste no macOS → Run workflow**): roda os testes num Mac, monta o `.app` e confere se o
-servidor abre a porta (sem janela: os Macs do GitHub não têm placa de vídeo).
+Não é preciso compilar à mão para lançar uma versão. No GitHub, em **Releases → Draft a new release**, crie
+a tag `vX.Y.Z` (ex.: `v1.3.0`), escreva as notas **sem anexar arquivos** e clique em **Publish release**.
+Em alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda os testes e anexa na
+release:
 
-### À mão
+- o `.exe` do Windows, com ícone e a versão da tag;
+- o binário do Linux;
+- o `.app` do macOS (Intel e Apple Silicon num arquivo só, montado por
+  [`scripts/macos-app.sh`](scripts/macos-app.sh)).
 
-Precisa do **Go 1.24+**. A janela usa o [Fyne](https://fyne.io), que precisa de um compilador C (cgo).
+O andamento aparece na aba **Actions** do repositório. A cada envio para o `main`, o
+[`testes.yml`](.github/workflows/testes.yml) roda os testes no Linux. O
+[`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido (**Actions → Teste no macOS →
+Run workflow**): roda os testes num Mac, monta o `.app` e confere se o servidor abre a porta (sem janela:
+os Macs do GitHub não têm placa de vídeo).
 
-### Windows
+### Compilar à mão
 
-Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e rode:
+Precisa do **Go 1.27** ou mais novo. A janela usa o [Fyne](https://fyne.io), que precisa de um
+compilador C (cgo). Todos os comandos são rodados na raiz do projeto.
+
+**Windows.** Instale um GCC (por exemplo `winget install BrechtSanders.WinLibs.POSIX.UCRT`) e rode:
 
 ```powershell
 go build -ldflags "-H windowsgui -s -w" -o CaptaiServer.exe .
 ```
 
-O ícone e as informações de versão do `.exe` vêm do arquivo `rsrc_windows_amd64.syso`, que o Go
-embute sozinho. Para gerá-lo de novo (depois de mudar o ícone ou a versão):
+Para gerar de novo o ícone e as informações de versão do `.exe` (depois de mudar o ícone ou a versão):
 
 ```powershell
 go run ./cmd/genicon
-windres -O coff -i winres/app.rc -o rsrc_windows_amd64.syso
+windres -O coff -i assets/app.rc -o rsrc_windows_amd64.syso
 ```
 
 > Se a pasta do usuário tiver espaço ou acento (ex.: `C:\Users\Fulano Silva`), o linker do GCC falha com
 > "linker script file ... appears multiple times". Instale ou copie o GCC numa pasta sem espaços
 > (ex.: `C:\w64`) e use `set CC=C:\w64\bin\gcc.exe`.
 
-### Linux
-
-Instale os pacotes de desenvolvimento de OpenGL/X11 (Debian/Ubuntu:
+**Linux.** Instale os pacotes de desenvolvimento de OpenGL/X11/Wayland (Debian/Ubuntu:
 `sudo apt install gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev`) e rode:
 
 ```sh
 go build -ldflags "-s -w" -o captai-server .
 ```
 
-Para executar, não precisa de nada além do ambiente gráfico.
-
-### macOS
-
-Precisa das ferramentas de linha de comando do Xcode (`xcode-select --install`). Para o `.app` com ícone,
-Intel e Apple Silicon:
+**macOS.** Precisa das ferramentas de linha de comando do Xcode (`xcode-select --install`). Para o `.app`
+com ícone, Intel e Apple Silicon:
 
 ```sh
 scripts/macos-app.sh 1.2.3
 ```
 
-### Sem janela
+**Sem janela.** `captai-server --sem-janela` roda só o servidor e mostra o estado no terminal (útil em
+servidores ou para testes). `--porta 1936` troca a porta.
 
-`captai-server --sem-janela` roda só o servidor e mostra o estado no terminal (útil em servidores
-ou para testes). `--porta 1936` troca a porta.
-
-## Testes
+### Testes
 
 ```sh
 go test ./...
 ```
 
+Sem placa de vídeo ou sem os pacotes de OpenGL, use `CGO_ENABLED=0 go test -tags ci ./...` (a janela é
+desenhada por software).
+
 Os testes de integração usam o `ffmpeg` (se estiver instalado) para publicar e ler streams de verdade:
 nome repetido, leitor conectando antes do aparelho, leitor lento (atraso de saída) e "Ir para o ao vivo".
+A imagem do README é gerada com `SCREENSHOT=1 go test -tags ci -run TestCapturaDeTela ./internal/ui`.
 
 Para simular aparelhos à mão:
 
@@ -258,7 +335,7 @@ ffplay -fflags nobuffer -flags low_delay rtmp://127.0.0.1:1935/live/drone
 
 Para simular Wi-Fi ruim: no Windows, a ferramenta *clumsy*; no Linux, `tc qdisc ... netem`.
 
-## Como funciona
+### Como funciona
 
 - Servidor RTMP próprio (`internal/rtmp`): handshake simples, chunk stream, comandos AMF0 de quem
   publica (`connect`, `releaseStream`, `FCPublish`, `createStream`, `publish`...) e de quem lê
