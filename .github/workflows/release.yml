@@ -6,7 +6,11 @@
 #   - CaptaiServer.exe                  (Windows 10/11, 64 bits)
 #   - captai-server-linux-amd64.tar.gz  (Linux, 64 bits)
 #   - CaptaiServer-macos.zip            (macOS 12+, Intel e Apple Silicon)
+#   - SHA256SUMS.txt                    (somas dos três, por último)
 # A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
+#
+# A atualização automática do programa só oferece uma versão quando o
+# SHA256SUMS.txt já está na release; por isso ele é anexado por último.
 name: Release
 
 on:
@@ -56,27 +60,57 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" CaptaiServer.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      # A atualização automática testa a versão nova com --versao. Se isto
+      # falhar, o job "somas" não roda e o programa não oferece esta versão.
+      - name: Conferir o --versao
+        run: test "$(./CaptaiServer.exe --versao | tr -d '\r')" = "$V"
 
   linux:
+    # Compila no Ubuntu 22.04 (glibc 2.35) para o binário abrir também em
+    # distros mais antigas que o runner do GitHub.
     runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    env:
+      GOFLAGS: -buildvcs=false # o git do container estranha o dono da pasta
     steps:
+      - name: Ferramentas e dependências do Fyne
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git gcc libc6-dev binutils \
+            libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Dependências do Fyne
-        run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
       - name: Testes
         run: go test ./...
+        env:
+          CGO_ENABLED: "1"
       - name: Compilar
+        env:
+          CGO_ENABLED: "1"
         run: |
           TAG="${{ github.event.release.tag_name }}"
           go build -ldflags "-s -w -X main.version=${TAG#v}" -o captai-server .
-          tar czf captai-server-linux-amd64.tar.gz captai-server README.md LICENSE
-      - name: Anexar na release
-        run: gh release upload "${{ github.event.release.tag_name }}" captai-server-linux-amd64.tar.gz --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
+          test "$(./captai-server --versao)" = "${TAG#v}"
+      - name: Conferir a glibc mínima (até 2.35)
+        run: |
+          MAX=$(objdump -T captai-server | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "glibc mínima exigida: $MAX"
+          [ "$(printf '%s\n2.35\n' "$MAX" | sort -V | tail -1)" = "2.35" ]
+      - name: Montar o .tar.gz
+        run: |
+          cp packaging/linux/captai-server.desktop packaging/linux/instalar.sh packaging/linux/desinstalar.sh .
+          cp assets/Icon.png captai-server.png
+          chmod 755 captai-server instalar.sh desinstalar.sh
+          tar czf captai-server-linux-amd64.tar.gz captai-server captai-server.desktop captai-server.png \
+            instalar.sh desinstalar.sh README.md LICENSE
+          tar tzvf captai-server-linux-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: captai-server-linux-amd64.tar.gz
 
   macos:
     runs-on: macos-latest
@@ -87,6 +121,8 @@ jobs:
           go-version-file: go.mod
       - name: Testes
         run: go test ./...
+        env:
+          CGO_ENABLED: "1"
       - name: Montar o CaptaiServer.app (Intel + Apple Silicon)
         run: |
           TAG="${{ github.event.release.tag_name }}"
@@ -95,3 +131,23 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" CaptaiServer-macos.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Anexa o .tar.gz do Linux e, por último, o SHA256SUMS.txt dos três.
+  somas:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+      - name: Anexar o Linux e as somas SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          gh release upload "$TAG" captai-server-linux-amd64.tar.gz --clobber
+          gh release download "$TAG" -p CaptaiServer.exe -p CaptaiServer-macos.zip --clobber
+          sha256sum CaptaiServer.exe captai-server-linux-amd64.tar.gz CaptaiServer-macos.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber

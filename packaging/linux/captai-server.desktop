@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=CaptaíServer
+GenericName=Servidor RTMP para OBS
+Comment=Recebe o vídeo de drones e celulares e entrega ao OBS
+Exec="@EXEC@"
+Icon=captai-server
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=rtmp;obs;drone;dji;stream;transmissão;
+StartupNotify=true

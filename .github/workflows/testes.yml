@@ -1,10 +1,11 @@
-# Roda os testes a cada envio para o GitHub.
+# Roda os testes a cada envio para o GitHub (Linux e Windows).
 name: Testes
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   linux:
@@ -18,5 +19,77 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev ffmpeg
       - name: go vet
         run: go vet ./...
+        env:
+          CGO_ENABLED: "1"
       - name: Testes
         run: go test ./...
+        env:
+          CGO_ENABLED: "1"
+
+  # O mesmo jeito de compilar da release (Ubuntu 22.04, glibc até 2.35) e o
+  # instalar.sh/desinstalar.sh do pacote.
+  linux-pacote:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    env:
+      GOFLAGS: -buildvcs=false
+    steps:
+      - name: Ferramentas e dependências do Fyne
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git gcc libc6-dev binutils desktop-file-utils \
+            libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compilar e conferir a glibc mínima
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go build -ldflags "-s -w -X main.version=9.9.9" -o captai-server .
+          test "$(./captai-server --versao)" = "9.9.9"
+          MAX=$(objdump -T captai-server | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "glibc mínima exigida: $MAX"
+          [ "$(printf '%s\n2.35\n' "$MAX" | sort -V | tail -1)" = "2.35" ]
+      - name: Instalar e desinstalar
+        run: |
+          mkdir pacote && cp captai-server packaging/linux/* pacote/ && cp assets/Icon.png pacote/captai-server.png
+          export HOME=$(mktemp -d)
+          sh pacote/instalar.sh
+          test -x "$HOME/.local/bin/captai-server"
+          desktop-file-validate "$HOME/.local/share/applications/captai-server.desktop"
+          sh pacote/desinstalar.sh
+          test ! -e "$HOME/.local/bin/captai-server"
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: mingw-w64-x86_64-gcc
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+        env:
+          CGO_ENABLED: "1"
+      - name: Testes
+        run: go test ./...
+        env:
+          CGO_ENABLED: "1"
+      # a atualização automática depende do --versao no .exe sem console
+      - name: Compilar e conferir o --versao
+        run: |
+          go build -ldflags "-H windowsgui -X main.version=9.9.9" -o CaptaiServer.exe .
+          test "$(./CaptaiServer.exe --versao | tr -d '\r')" = "9.9.9"
+        env:
+          CGO_ENABLED: "1"

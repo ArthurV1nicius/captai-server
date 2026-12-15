@@ -24,3 +24,10 @@ func TestNomes(t *testing.T) {
 		t.Errorf("parseSums = %v", sums)
 	}
 }
+
+func TestNomeDasSomas(t *testing.T) {
+	// internal/app procura este mesmo nome para saber se a release está pronta
+	if SumsName != "SHA256SUMS.txt" {
+		t.Error("mudou o nome do SHA256SUMS.txt: mude também em internal/app/version.go")
+	}
+}

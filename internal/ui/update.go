@@ -59,6 +59,9 @@ func (u *UI) showUpdate(r app.ReleaseInfo) {
 		u.updNotes.OnTapped = openPage
 		u.updNotes.Show()
 	} else {
+		if update.PackageManaged() {
+			u.updLabel.SetText(u.updLabel.Text + " Atualize pelo gerenciador de pacotes do sistema (ex.: paru -Syu).")
+		}
 		u.updBtn.SetText("Ver atualização")
 		u.updBtn.SetIcon(theme.ComputerIcon())
 		u.updBtn.OnTapped = openPage

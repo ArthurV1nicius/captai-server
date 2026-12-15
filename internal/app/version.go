@@ -21,6 +21,10 @@ const (
 // compilação (go build -ldflags "-X main.version=1.2.3").
 var Version = "dev"
 
+// sumsName é o arquivo da release com as somas SHA256, anexado por último
+// (o mesmo nome de update.SumsName).
+const sumsName = "SHA256SUMS.txt"
+
 const releasesAPI = "https://api.github.com/repos/ArthurV1nicius/captai-server/releases/latest"
 
 // ReleaseInfo é a última versão publicada no GitHub.
@@ -113,6 +117,13 @@ func (a *App) CheckUpdates(found func(ReleaseInfo)) {
 		cancel()
 		if err != nil {
 			a.Logf("Não foi possível procurar versão nova: %v", err)
+			continue
+		}
+		if newerVersion(r.Version, Version) && r.Assets[sumsName] == "" {
+			// A release acabou de ser publicada e o GitHub ainda está
+			// compilando os arquivos (o SHA256SUMS.txt é o último).
+			a.Logf("Versão %s publicada; os arquivos ainda estão sendo preparados", r.Version)
+			wait = 10 * time.Minute
 			continue
 		}
 		if newerVersion(r.Version, Version) {

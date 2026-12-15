@@ -73,6 +73,16 @@ func Supported() bool {
 	return writable(filepath.Dir(exe))
 }
 
+// PackageManaged diz se o programa foi instalado por um gerenciador de
+// pacotes do Linux (ex.: AUR em /usr/bin): a atualização vem por ele.
+func PackageManaged() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	exe, err := system.ExePath()
+	return err == nil && (strings.HasPrefix(exe, "/usr/") || strings.HasPrefix(exe, "/opt/"))
+}
+
 func writable(dir string) bool {
 	f, err := os.CreateTemp(dir, ".captai-teste-*")
 	if err != nil {
