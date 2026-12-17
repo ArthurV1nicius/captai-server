@@ -7,7 +7,7 @@
 #   - captai-server-linux-amd64.tar.gz  (Linux, 64 bits)
 #   - captai-server-x86_64.AppImage     (Linux, 64 bits, um arquivo só)
 #   - CaptaiServer-macos.zip            (macOS 12+, Intel e Apple Silicon)
-#   - SHA256SUMS.txt                    (somas dos outros, por último)
+#   - SHA256SUMS.txt                    (somas dos outros)
 # A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
 #
 # Antes de compilar, o job "conferir" confere o CHANGELOG, o PKGBUILD e as
@@ -20,7 +20,9 @@
 #   gh attestation verify <arquivo> --repo ArthurV1nicius/captai-server
 #
 # A atualização automática do programa só oferece uma versão quando o
-# SHA256SUMS.txt já está na release; por isso ele é anexado por último.
+# SHA256SUMS.txt já está na release; por isso ele é anexado depois do .exe e
+# dos arquivos do Linux. O Mac não segura isso: a soma do .zip entra no
+# SHA256SUMS.txt quando o job do Mac terminar (job "somas-mac").
 name: Release
 
 on:
@@ -169,9 +171,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Anexa os arquivos do Linux, as attestations e, por último, o SHA256SUMS.txt.
+  # Windows e Linux: anexa os arquivos do Linux, as attestations e, por
+  # último, o SHA256SUMS.txt. Não espera o Mac: as máquinas macOS do GitHub às
+  # vezes ficam horas na fila, e a atualização automática (Windows e Linux)
+  # só depende destes arquivos.
   somas:
-    needs: [windows, linux, macos]
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -188,9 +193,8 @@ jobs:
         run: |
           TAG="${{ github.event.release.tag_name }}"
           gh release upload "$TAG" captai-server-linux-amd64.tar.gz captai-server-x86_64.AppImage --clobber
-          gh release download "$TAG" -p CaptaiServer.exe -p CaptaiServer-macos.zip --clobber
-          sha256sum CaptaiServer.exe captai-server-linux-amd64.tar.gz captai-server-x86_64.AppImage \
-            CaptaiServer-macos.zip > SHA256SUMS.txt
+          gh release download "$TAG" -p CaptaiServer.exe --clobber
+          sha256sum CaptaiServer.exe captai-server-linux-amd64.tar.gz captai-server-x86_64.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Attestations (origem de cada arquivo)
         uses: actions/attest-build-provenance@v2
@@ -199,8 +203,41 @@ jobs:
             CaptaiServer.exe
             captai-server-linux-amd64.tar.gz
             captai-server-x86_64.AppImage
-            CaptaiServer-macos.zip
       # Por último: com ele na release, o programa passa a oferecer a versão.
+      - name: Anexar o SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "${{ github.event.release.tag_name }}" SHA256SUMS.txt --clobber
+
+  # Mac: quando ele terminar, acrescenta a soma do .zip ao SHA256SUMS.txt e
+  # cria a attestation dele. Se o Mac falhar ou não conseguir máquina, rode
+  # de novo só os jobs que falharam em Actions (Re-run failed jobs).
+  somas-mac:
+    needs: [macos, somas]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Baixar o .zip e as somas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          gh release download "$TAG" -p CaptaiServer-macos.zip -p SHA256SUMS.txt --clobber
+          # tira uma soma antiga do .zip (workflow rodado de novo) e põe a nova
+          grep -v ' CaptaiServer-macos\.zip$' SHA256SUMS.txt > somas.tmp || true
+          sha256sum CaptaiServer-macos.zip >> somas.tmp
+          mv somas.tmp SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 4
+      - name: Attestation do .zip
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: CaptaiServer-macos.zip
       - name: Anexar o SHA256SUMS.txt
         env:
           GH_TOKEN: ${{ github.token }}

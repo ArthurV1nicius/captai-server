@@ -344,8 +344,11 @@ Arquivos anexados:
 - o AppImage do Linux, com o mesmo binário, montado por [`scripts/appimage.sh`](scripts/appimage.sh);
 - o `.app` do macOS (Intel e Apple Silicon num arquivo só, montado por
   [`scripts/macos-app.sh`](scripts/macos-app.sh));
-- por último, o `SHA256SUMS.txt`. A atualização automática só oferece a versão nova quando ele já está na
-  release, ou seja, depois que todos os arquivos foram anexados.
+- o `SHA256SUMS.txt`, depois do `.exe` e dos arquivos do Linux. A atualização automática só oferece a
+  versão nova quando ele já está na release. O Mac não segura isso: as máquinas macOS do GitHub às vezes
+  ficam muito tempo na fila, então a soma do `.zip` entra no `SHA256SUMS.txt` quando o job do Mac terminar.
+  Se o Mac falhar ou não conseguir máquina, em **Actions** rode de novo só os jobs que falharam (**Re-run
+  failed jobs**).
 
 Cada arquivo ganha também uma *attestation* do GitHub (veja [Download](#download)).
 
