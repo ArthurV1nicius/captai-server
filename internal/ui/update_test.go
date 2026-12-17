@@ -12,7 +12,7 @@ import (
 )
 
 func TestBarraDeAtualizacao(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	useTempConfig(t)
 	cfg := config.Default()
 	cfg.Port = 19362
 	cfg.CheckUpdates = false

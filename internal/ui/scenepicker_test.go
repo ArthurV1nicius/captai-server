@@ -79,7 +79,7 @@ func TestCenaApagadaNoOBS(t *testing.T) {
 
 // A cena lembrada que não existe mais no OBS é esquecida.
 func TestCenaLembradaQueNaoExisteMais(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	useTempConfig(t)
 	cfg := config.Default()
 	cfg.Port = 19363
 	cfg.CheckUpdates = false
