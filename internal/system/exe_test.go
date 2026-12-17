@@ -12,6 +12,11 @@ func TestAppImagePath(t *testing.T) {
 	if err := os.WriteFile(img, []byte("x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// no macOS a pasta temporária fica atrás de um link (/var → /private/var)
+	want, err := filepath.EvalSymlinks(img)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(tmp, ".mount_abc")
 	inside := filepath.Join(dir, "usr", "bin", "captai-server")
 
@@ -22,8 +27,8 @@ func TestAppImagePath(t *testing.T) {
 	}
 	t.Setenv("APPIMAGE", img)
 	t.Setenv("APPDIR", dir)
-	if got := appImagePath(inside); got != img {
-		t.Errorf("dentro do AppImage = %q, esperava %q", got, img)
+	if got := appImagePath(inside); got != want {
+		t.Errorf("dentro do AppImage = %q, esperava %q", got, want)
 	}
 	// variáveis herdadas (programa aberto por outro AppImage)
 	if got := appImagePath("/home/x/.local/bin/captai-server"); got != "" {
