@@ -10,7 +10,8 @@
 //	<exe>.old        a versão anterior, guardada até a nova abrir
 //	<exe>.falhou     a versão nova que não abriu (depois da volta)
 //
-// No Windows os nomes ficam CaptaiServer.new.exe etc.
+// No Windows os nomes ficam CaptaiServer.new.exe etc. No AppImage, <exe> é o
+// próprio arquivo .AppImage (system.ExePath).
 package update
 
 import (
@@ -45,9 +46,12 @@ const maxSize = 300 << 20
 
 // AssetName é o arquivo da release para este sistema ("" = este sistema não
 // se atualiza sozinho).
-func AssetName() string { return assetName(runtime.GOOS, runtime.GOARCH) }
+func AssetName() string { return assetName(runtime.GOOS, runtime.GOARCH, system.AppImage()) }
 
-func assetName(goos, goarch string) string {
+// AppImageName é o AppImage do Linux na release.
+const AppImageName = "captai-server-x86_64.AppImage"
+
+func assetName(goos, goarch string, appImage bool) string {
 	if goarch != "amd64" {
 		return ""
 	}
@@ -55,6 +59,9 @@ func assetName(goos, goarch string) string {
 	case "windows":
 		return "CaptaiServer.exe"
 	case "linux":
+		if appImage {
+			return AppImageName // troca o próprio .AppImage
+		}
 		return "captai-server-linux-amd64.tar.gz"
 	}
 	return ""
@@ -296,11 +303,25 @@ func extract(src, name, dst string) error {
 	}
 }
 
+// childEnv é o ambiente das cópias do programa abertas pela atualização. Um
+// AppImage aberto com --appimage-extract-and-run (sistema sem FUSE) roda de
+// uma pasta extraída em vez de montada: a versão nova precisa abrir do mesmo
+// jeito, senão não abre. nil = o mesmo ambiente deste processo.
+func childEnv() []string {
+	dir := os.Getenv("APPDIR")
+	if !system.AppImage() || strings.Contains(filepath.Base(dir), ".mount_") {
+		return nil
+	}
+	return append(os.Environ(), "APPIMAGE_EXTRACT_AND_RUN=1")
+}
+
 // checkVersion roda "<exe> --versao" e confere a resposta.
 func checkVersion(ctx context.Context, exe, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, exe, "--versao").Output()
+	cmd := exec.CommandContext(ctx, exe, "--versao")
+	cmd.Env = childEnv()
+	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("a versão nova não rodou neste computador: %w", err)
 	}
@@ -336,6 +357,7 @@ func Finish(exe, oldVersion, newVersion string) error {
 func finish(exe, oldVersion, newVersion string, wait time.Duration) error {
 	old := oldPath(exe)
 	cmd := exec.Command(exe, "--atualizado="+oldVersion)
+	cmd.Env = childEnv()
 	if err := cmd.Start(); err != nil {
 		return rollback(exe, newVersion)
 	}
@@ -372,7 +394,9 @@ func rollback(exe, newVersion string) error {
 		os.Rename(failed, exe)
 		return err
 	}
-	return exec.Command(exe, "--atualizacao-falhou="+newVersion).Start()
+	cmd := exec.Command(exe, "--atualizacao-falhou="+newVersion)
+	cmd.Env = childEnv()
+	return cmd.Start()
 }
 
 // Confirm avisa que a versão nova abriu: apaga a versão anterior.

@@ -3,6 +3,18 @@
 As versões e os arquivos para baixar ficam em
 [Releases](https://github.com/ArthurV1nicius/captai-server/releases).
 
+## Próxima versão
+
+- **Aviso de versão nova:** o programa procura a cada hora e quando a janela volta da bandeja. Antes,
+  procurava só ao iniciar e depois a cada 12 h; como fechar a janela deixa o programa na bandeja, "fechar e
+  abrir" não fazia a procura. Uma versão fechada no X da barra não volta a aparecer a cada hora.
+- **Linux:** novo download em **AppImage** (`captai-server-x86_64.AppImage`), um arquivo só, que também
+  se atualiza sozinho. O `.tar.gz` continua.
+- **Downloads:** cada arquivo da release ganha uma *attestation* do GitHub, que prova que ele foi compilado
+  pelo GitHub Actions a partir deste repositório.
+- **Release:** antes de compilar, o GitHub confere se o CHANGELOG e o PKGBUILD estão na versão da tag e se
+  as notas não têm menção acidental (`@nome` fora de crases).
+
 ## v1.3.2 (15/12/2026)
 
 - **Criar fonte no OBS:** clicar numa cena da lista agora sempre a escolhe. Antes, o clique na cena

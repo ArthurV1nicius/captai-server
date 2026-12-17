@@ -69,6 +69,23 @@ jobs:
           sh pacote/desinstalar.sh
           test ! -e "$HOME/.local/bin/captai-server" && test ! -e "$D"
         shell: bash
+      - name: AppImage
+        run: |
+          scripts/appimage.sh captai-server teste.AppImage
+          # sem FUSE no container: roda extraído
+          test "$(APPIMAGE_EXTRACT_AND_RUN=1 ./teste.AppImage --versao)" = "9.9.9"
+          ./teste.AppImage --appimage-extract >/dev/null
+          desktop-file-validate squashfs-root/io.github.arthurv1nicius.captai-server.desktop
+          test -x squashfs-root/AppRun && test -f squashfs-root/captai-server.png
+        shell: bash
+      - name: Conferência da release
+        run: |
+          # a versão do PKGBUILD tem que ter a seção dela no CHANGELOG
+          V=$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)
+          scripts/conferir-release.sh "v$V"
+          printf 'texto com @fulano\n' > notas.md
+          ! scripts/conferir-release.sh "v$V" notas.md
+        shell: bash
 
   windows:
     runs-on: windows-latest

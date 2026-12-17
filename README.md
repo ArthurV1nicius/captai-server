@@ -21,7 +21,7 @@ do seu sistema:
 | Sistema | Arquivo |
 |---|---|
 | Windows 10 ou 11 (64 bits) | `CaptaiServer.exe` |
-| Linux 64 bits (Ubuntu 22.04, Debian 12, Mint 21, Fedora 36 ou mais novos) | `captai-server-linux-amd64.tar.gz` |
+| Linux 64 bits (Ubuntu 22.04, Debian 12, Mint 21, Fedora 36 ou mais novos) | `captai-server-x86_64.AppImage` (um arquivo só) ou `captai-server-linux-amd64.tar.gz` (com atalho no menu) |
 | macOS 12 ou mais novo (Intel e Apple Silicon) | `CaptaiServer-macos.zip` |
 
 No Arch, CachyOS, Manjaro e EndeavourOS também dá para instalar pelo AUR, quando o pacote estiver
@@ -29,6 +29,10 @@ publicado: `paru -S captai-server` (veja [`packaging/aur`](packaging/aur/LEIAME.
 
 Para conferir se o download veio inteiro, a release traz o `SHA256SUMS.txt` com a soma de cada arquivo:
 `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux e macOS) ou `Get-FileHash CaptaiServer.exe` (PowerShell).
+
+Cada arquivo também tem uma *attestation* do GitHub, que prova que ele foi compilado pelo GitHub Actions a
+partir do código deste repositório (e não no computador de alguém). Com o [GitHub CLI](https://cli.github.com):
+`gh attestation verify CaptaiServer.exe --repo ArthurV1nicius/captai-server`.
 
 ### Windows
 
@@ -38,7 +42,23 @@ Execute o `CaptaiServer.exe`. Na primeira vez o Windows pergunta sobre o firewal
 
 ### Linux
 
-Extraia o `.tar.gz` e execute o `captai-server`. Não precisa de nada além do ambiente gráfico.
+Há dois jeitos; o programa é o mesmo e os dois se atualizam sozinhos.
+
+**AppImage (mais simples):** um arquivo só, sem instalar.
+
+1. Baixe o `captai-server-x86_64.AppImage` e coloque numa pasta sua (por exemplo, `~/Aplicativos`). Deixe
+   ele sempre lá: a atualização automática troca o arquivo nessa pasta.
+2. Dê permissão para executar: botão direito no arquivo → **Propriedades → Permissões → É executável**
+   (ou, no terminal, `chmod +x captai-server-x86_64.AppImage`).
+3. Clique duas vezes nele.
+
+Se ele não abrir e, pelo terminal, aparecer um erro sobre **FUSE**, rode
+`./captai-server-x86_64.AppImage --appimage-extract-and-run`, ou use o `.tar.gz`. O AppImage não aparece
+sozinho no menu de aplicativos; para isso, use o `.tar.gz` com o `instalar.sh` ou um gerenciador de
+AppImages, como o Gear Lever.
+
+**`.tar.gz` (com atalho no menu):** extraia e execute o `captai-server`. Não precisa de nada além do
+ambiente gráfico.
 
 Para o programa aparecer no **menu de aplicativos**, com o ícone, abra um terminal na pasta extraída (no
 Dolphin: botão direito num espaço vazio → **Abrir terminal aqui**) e rode:
@@ -276,7 +296,8 @@ captai-server/
 ├── assets/               Icon.png (janela), Icon.ico e app.rc (.exe do Windows)
 ├── CHANGELOG.md          o que mudou em cada versão
 ├── docs/                 imagens do README
-├── scripts/              macos-app.sh: monta o .app do macOS
+├── scripts/              macos-app.sh (.app do macOS), appimage.sh (AppImage do Linux),
+│                         conferir-release.sh (confere CHANGELOG, PKGBUILD e notas)
 ├── packaging/linux/      atalho do menu, instalar.sh e desinstalar.sh (vão no .tar.gz)
 ├── packaging/aur/        PKGBUILD do AUR e como publicar
 ├── cmd/genicon/          gera os ícones
@@ -301,20 +322,36 @@ O `rsrc_windows_amd64.syso` precisa ficar na raiz, ao lado do `main.go`: é de l
 
 Não é preciso compilar à mão para lançar uma versão. No GitHub, em **Releases → Draft a new release**, crie
 a tag `vX.Y.Z` (ex.: `v1.3.0`), escreva as notas **sem anexar arquivos** e clique em **Publish release**.
-Em alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) roda os testes e anexa na
-release:
+Em alguns minutos o workflow [`release.yml`](.github/workflows/release.yml) confere a versão, roda os
+testes e anexa na release os arquivos abaixo.
+
+Antes de compilar, o [`scripts/conferir-release.sh`](scripts/conferir-release.sh) confere três coisas. Se
+uma delas falhar, nada é compilado:
+
+- o `CHANGELOG.md` tem a seção `## vX.Y.Z` da tag (prova que a tag foi criada no commit certo);
+- o `pkgver` do PKGBUILD do AUR é a mesma versão;
+- nem a seção do CHANGELOG nem as notas da release têm `@nome` fora de crases, que o GitHub transforma em
+  menção e avisa quem tem esse nome.
+
+Se o problema for nas notas, edite a release e, em **Actions**, rode o workflow de novo (**Re-run all
+jobs**). Se for no CHANGELOG ou no PKGBUILD, corrija no `main`, apague a release e a tag e publique de novo.
+
+Arquivos anexados:
 
 - o `.exe` do Windows, com ícone e a versão da tag;
 - o `.tar.gz` do Linux, compilado num container do Ubuntu 22.04 (um passo confere que o programa exige no
   máximo a glibc 2.35, para abrir em distros mais antigas);
+- o AppImage do Linux, com o mesmo binário, montado por [`scripts/appimage.sh`](scripts/appimage.sh);
 - o `.app` do macOS (Intel e Apple Silicon num arquivo só, montado por
   [`scripts/macos-app.sh`](scripts/macos-app.sh));
 - por último, o `SHA256SUMS.txt`. A atualização automática só oferece a versão nova quando ele já está na
   release, ou seja, depois que todos os arquivos foram anexados.
 
+Cada arquivo ganha também uma *attestation* do GitHub (veja [Download](#download)).
+
 O andamento aparece na aba **Actions** do repositório. A cada envio para o `main`, o
 [`testes.yml`](.github/workflows/testes.yml) roda os testes no Linux e no Windows, compila o Linux do jeito
-da release e testa o `instalar.sh`. O
+da release, testa o `instalar.sh`, monta o AppImage e testa a conferência da release. O
 [`macos-teste.yml`](.github/workflows/macos-teste.yml) roda só quando pedido (**Actions → Teste no macOS →
 Run workflow**): roda os testes num Mac, monta o `.app` e confere se o servidor abre a porta (sem janela:
 os Macs do GitHub não têm placa de vídeo).

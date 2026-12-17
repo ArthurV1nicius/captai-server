@@ -5,9 +5,19 @@
 # este workflow anexa:
 #   - CaptaiServer.exe                  (Windows 10/11, 64 bits)
 #   - captai-server-linux-amd64.tar.gz  (Linux, 64 bits)
+#   - captai-server-x86_64.AppImage     (Linux, 64 bits, um arquivo só)
 #   - CaptaiServer-macos.zip            (macOS 12+, Intel e Apple Silicon)
-#   - SHA256SUMS.txt                    (somas dos três, por último)
+#   - SHA256SUMS.txt                    (somas dos outros, por último)
 # A versão dentro do programa vem do nome da tag (v1.2.3 → 1.2.3).
+#
+# Antes de compilar, o job "conferir" confere o CHANGELOG, o PKGBUILD e as
+# notas da release (scripts/conferir-release.sh). Se ele falhar, corrija
+# (notas: edite a release; CHANGELOG/PKGBUILD: apague a release e a tag e
+# publique de novo no commit certo) e rode o workflow de novo em Actions.
+#
+# Cada arquivo ganha uma "attestation" do GitHub, que prova que ele foi
+# compilado por este workflow a partir deste repositório:
+#   gh attestation verify <arquivo> --repo ArthurV1nicius/captai-server
 #
 # A atualização automática do programa só oferece uma versão quando o
 # SHA256SUMS.txt já está na release; por isso ele é anexado por último.
@@ -21,7 +31,22 @@ permissions:
   contents: write
 
 jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: CHANGELOG, PKGBUILD e notas da release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # notas lidas agora (não do evento): depois de editar a release,
+          # rodar o workflow de novo confere o texto novo
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq .body > notas.md
+          scripts/conferir-release.sh "$TAG" notas.md
+
   windows:
+    needs: conferir
     runs-on: windows-latest
     defaults:
       run:
@@ -66,6 +91,7 @@ jobs:
         run: test "$(./CaptaiServer.exe --versao | tr -d '\r')" = "$V"
 
   linux:
+    needs: conferir
     # Compila no Ubuntu 22.04 (glibc 2.35) para o binário abrir também em
     # distros mais antigas que o runner do GitHub.
     runs-on: ubuntu-latest
@@ -109,12 +135,21 @@ jobs:
             instalar.sh desinstalar.sh README.md LICENSE
           tar tzvf captai-server-linux-amd64.tar.gz
           ! tar tzf captai-server-linux-amd64.tar.gz | grep -q '\.desktop'
+      - name: Montar o AppImage
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          scripts/appimage.sh captai-server captai-server-x86_64.AppImage
+          # sem FUSE no container: roda extraído
+          test "$(APPIMAGE_EXTRACT_AND_RUN=1 ./captai-server-x86_64.AppImage --versao)" = "${TAG#v}"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: captai-server-linux-amd64.tar.gz
+          path: |
+            captai-server-linux-amd64.tar.gz
+            captai-server-x86_64.AppImage
 
   macos:
+    needs: conferir
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -134,22 +169,40 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Anexa o .tar.gz do Linux e, por último, o SHA256SUMS.txt dos três.
+  # Anexa os arquivos do Linux, as attestations e, por último, o SHA256SUMS.txt.
   somas:
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # attestations
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: linux
-      - name: Anexar o Linux e as somas SHA256
+      - name: Anexar o Linux e calcular as somas SHA256
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ github.event.release.tag_name }}"
-          gh release upload "$TAG" captai-server-linux-amd64.tar.gz --clobber
+          gh release upload "$TAG" captai-server-linux-amd64.tar.gz captai-server-x86_64.AppImage --clobber
           gh release download "$TAG" -p CaptaiServer.exe -p CaptaiServer-macos.zip --clobber
-          sha256sum CaptaiServer.exe captai-server-linux-amd64.tar.gz CaptaiServer-macos.zip > SHA256SUMS.txt
+          sha256sum CaptaiServer.exe captai-server-linux-amd64.tar.gz captai-server-x86_64.AppImage \
+            CaptaiServer-macos.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release upload "$TAG" SHA256SUMS.txt --clobber
+      - name: Attestations (origem de cada arquivo)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            CaptaiServer.exe
+            captai-server-linux-amd64.tar.gz
+            captai-server-x86_64.AppImage
+            CaptaiServer-macos.zip
+      # Por último: com ele na release, o programa passa a oferecer a versão.
+      - name: Anexar o SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "${{ github.event.release.tag_name }}" SHA256SUMS.txt --clobber

@@ -8,8 +8,9 @@ import (
 const asset = "captai-server-linux-amd64.tar.gz"
 
 func TestNomes(t *testing.T) {
-	if assetName("windows", "amd64") != "CaptaiServer.exe" || assetName("linux", "amd64") != asset ||
-		assetName("darwin", "arm64") != "" || assetName("linux", "arm64") != "" {
+	if assetName("windows", "amd64", false) != "CaptaiServer.exe" || assetName("linux", "amd64", false) != asset ||
+		assetName("linux", "amd64", true) != AppImageName ||
+		assetName("darwin", "arm64", false) != "" || assetName("linux", "arm64", true) != "" {
 		t.Error("nomes dos arquivos da release errados")
 	}
 	if got := sidePath(`C:\x\CaptaiServer.exe`, "old"); got != `C:\x\CaptaiServer.old.exe` {
