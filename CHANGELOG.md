@@ -3,7 +3,7 @@
 As versões e os arquivos para baixar ficam em
 [Releases](https://github.com/ArthurV1nicius/captai-server/releases).
 
-## Próxima versão
+## v1.3.3 (16/12/2026)
 
 - **Aviso de versão nova:** o programa procura a cada hora e quando a janela volta da bandeja. Antes,
   procurava só ao iniciar e depois a cada 12 h; como fechar a janela deixa o programa na bandeja, "fechar e
