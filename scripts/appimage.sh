@@ -4,7 +4,8 @@
 #
 #   scripts/appimage.sh <binário> [saída]
 #
-# Saída padrão: captai-server-x86_64.AppImage na pasta atual. Baixa o
+# Saída padrão: captai-server-x86_64.AppImage na pasta atual. Precisa do
+# comando file. Baixa o
 # appimagetool do GitHub; ele usa o runtime novo do AppImage, que não depende
 # da libfuse2 (que não vem mais instalada no Ubuntu 22.04 em diante).
 set -euo pipefail
