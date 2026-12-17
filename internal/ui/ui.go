@@ -82,6 +82,8 @@ type UI struct {
 	updProgress   *widget.ProgressBar
 	updNotes      *widget.Button
 	updClose      *widget.Button
+	updShown      string // versão mostrada na barra
+	updDismissed  string // versão que a pessoa fechou no X
 	updating      bool
 	restart       Restart
 }
@@ -185,7 +187,13 @@ func newUI(a *app.App, fa fyne.App) *UI {
 
 	// ---------- aviso de versão nova ----------
 	u.buildUpdateBar()
-	go a.CheckUpdates(func(r app.ReleaseInfo) { fyne.Do(func() { u.showUpdate(r) }) })
+	go a.CheckUpdates(func(r app.ReleaseInfo) {
+		fyne.Do(func() {
+			if r.Version != u.updDismissed {
+				u.showUpdate(r)
+			}
+		})
+	})
 
 	// ---------- aviso ----------
 	u.warnLabel = widget.NewLabel("")

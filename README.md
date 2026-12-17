@@ -223,7 +223,7 @@ primeira vez.
 ## Atualizações
 
 Com **Avisar quando houver versão nova** ligado (o padrão), o programa consulta a última release no GitHub
-10 s depois de abrir e a cada 12 h. Se houver uma mais nova, aparece uma barra no topo da janela:
+10 s depois de abrir, a cada hora e quando a janela volta da bandeja. Se houver uma mais nova, aparece uma barra no topo da janela:
 
 - **Windows e Linux:** **Atualizar agora** baixa a versão nova, confere a soma SHA256 do arquivo, testa se
   ela roda, troca o programa e reinicia, já na versão nova. Com aparelhos conectados, o programa pergunta

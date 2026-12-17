@@ -105,6 +105,8 @@ func (u *UI) showWindow() {
 	u.w.Show()
 	u.hidden = false
 	u.updateTrayMenu()
+	// O programa pode ter ficado horas na bandeja: procura versão nova.
+	u.app.CheckUpdatesSoon()
 	go func() {
 		time.Sleep(100 * time.Millisecond)
 		fyne.Do(func() { system.BringToFront(u.w) })

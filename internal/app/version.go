@@ -25,7 +25,7 @@ var Version = "dev"
 // (o mesmo nome de update.SumsName).
 const sumsName = "SHA256SUMS.txt"
 
-const releasesAPI = "https://api.github.com/repos/ArthurV1nicius/captai-server/releases/latest"
+var releasesAPI = "https://api.github.com/repos/ArthurV1nicius/captai-server/releases/latest"
 
 // ReleaseInfo é a última versão publicada no GitHub.
 type ReleaseInfo struct {
@@ -94,41 +94,79 @@ func versionParts(v string) [3]int {
 	return out
 }
 
-// CheckUpdates consulta o GitHub 10 s depois de abrir e depois a cada 12 h,
-// enquanto a opção estiver ligada. found é chamado quando há versão nova.
+// Intervalos da procura por versão nova.
+var (
+	firstCheck    = 10 * time.Second // depois de abrir
+	checkInterval = time.Hour        // com o programa aberto (na bandeja, por exemplo)
+	sumsRetry     = 10 * time.Minute // release publicada, arquivos ainda compilando
+	minRecheck    = 10 * time.Minute // CheckUpdatesSoon não procura de novo antes disso
+)
+
+// CheckUpdatesSoon pede uma procura de versão nova agora, por exemplo quando
+// a janela volta da bandeja: fechar a janela não fecha o programa, então
+// "fechar e abrir" não passava pela procura feita ao iniciar. Se a última
+// procura foi há menos de minRecheck, não faz nada.
+func (a *App) CheckUpdatesSoon() {
+	select {
+	case a.checkNow <- struct{}{}:
+	default:
+	}
+}
+
+// CheckUpdates consulta o GitHub 10 s depois de abrir, depois a cada hora e
+// quando a janela é reaberta (CheckUpdatesSoon), enquanto a opção estiver
+// ligada. found é chamado quando há versão nova.
 func (a *App) CheckUpdates(found func(ReleaseInfo)) {
 	if Version == "dev" {
 		a.Logf("Versão de desenvolvimento: não procura versão nova.")
 		return
 	}
-	wait := 10 * time.Second
+	timer := time.NewTimer(firstCheck)
+	defer timer.Stop()
+	var last time.Time
 	for {
 		select {
 		case <-a.stop:
 			return
-		case <-time.After(wait):
+		case <-a.checkNow:
+			if last.IsZero() || time.Since(last) < minRecheck {
+				continue // a primeira procura ainda vai acontecer, ou foi agora há pouco
+			}
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
 		}
-		wait = 12 * time.Hour
-		if !a.Config().CheckUpdates {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		r, err := latestRelease(ctx)
-		cancel()
-		if err != nil {
-			a.Logf("Não foi possível procurar versão nova: %v", err)
-			continue
-		}
-		if newerVersion(r.Version, Version) && r.Assets[sumsName] == "" {
-			// A release acabou de ser publicada e o GitHub ainda está
-			// compilando os arquivos (o SHA256SUMS.txt é o último).
-			a.Logf("Versão %s publicada; os arquivos ainda estão sendo preparados", r.Version)
-			wait = 10 * time.Minute
-			continue
-		}
-		if newerVersion(r.Version, Version) {
-			a.Logf("Versão nova disponível: %s (esta é a %s)", r.Version, Version)
-			found(r)
-		}
+		timer.Reset(a.checkOnce(found))
+		last = time.Now()
 	}
+}
+
+// checkOnce procura uma vez e devolve quanto esperar até a próxima.
+func (a *App) checkOnce(found func(ReleaseInfo)) time.Duration {
+	if !a.Config().CheckUpdates {
+		return checkInterval
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	r, err := latestRelease(ctx)
+	cancel()
+	if err != nil {
+		a.Logf("Não foi possível procurar versão nova: %v", err)
+		return checkInterval
+	}
+	if !newerVersion(r.Version, Version) {
+		return checkInterval
+	}
+	if r.Assets[sumsName] == "" {
+		// A release acabou de ser publicada e o GitHub ainda está
+		// compilando os arquivos (o SHA256SUMS.txt é o último).
+		a.Logf("Versão %s publicada; os arquivos ainda estão sendo preparados", r.Version)
+		return sumsRetry
+	}
+	a.Logf("Versão nova disponível: %s (esta é a %s)", r.Version, Version)
+	found(r)
+	return checkInterval
 }

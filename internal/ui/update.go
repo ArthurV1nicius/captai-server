@@ -29,7 +29,10 @@ func (u *UI) buildUpdateBar() {
 	u.updBtn = widget.NewButtonWithIcon("", theme.DownloadIcon(), nil)
 	u.updBtn.Importance = widget.HighImportance
 	u.updNotes = widget.NewButton("Ver novidades", nil)
-	u.updClose = widget.NewButtonWithIcon("", theme.CancelIcon(), func() { u.updBox.Hide() })
+	u.updClose = widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		u.updBox.Hide()
+		u.updDismissed = u.updShown // não mostrar de novo a mesma versão a cada hora
+	})
 	u.updClose.Importance = widget.LowImportance
 	u.updProgress = widget.NewProgressBar()
 	u.updProgress.Hide()
@@ -43,6 +46,7 @@ func (u *UI) showUpdate(r app.ReleaseInfo) {
 	if u.updating {
 		return
 	}
+	u.updShown = r.Version
 	u.updLabel.Importance = widget.SuccessImportance
 	u.updLabel.SetText(fmt.Sprintf("Nova versão disponível: v%s (você está usando a v%s).", r.Version, app.Version))
 	openPage := func() {

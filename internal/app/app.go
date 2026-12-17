@@ -36,6 +36,8 @@ type App struct {
 	autoMu sync.Mutex
 	auto   map[string]*autoState
 	stop   chan struct{}
+	// checkNow pede uma procura de versão nova fora de hora (janela reaberta)
+	checkNow chan struct{}
 }
 
 type autoState struct {
@@ -46,7 +48,7 @@ type autoState struct {
 
 // NewApp cria e liga tudo.
 func NewApp(cfg config.Config) *App {
-	a := &App{cfg: cfg, hub: rtmp.NewHub(), auto: map[string]*autoState{}, stop: make(chan struct{})}
+	a := &App{cfg: cfg, hub: rtmp.NewHub(), auto: map[string]*autoState{}, stop: make(chan struct{}), checkNow: make(chan struct{}, 1)}
 	a.srv = rtmp.NewServer(a.hub)
 	a.srv.Logf = a.Logf
 	a.srv.SetPassword(cfg.DevicePassword)
